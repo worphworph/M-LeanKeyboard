@@ -1,11 +1,9 @@
 package com.liskovsoft.leankeyboard.ime;
 
 import android.animation.Animator;
-import android.animation.Animator.AnimatorListener;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.content.Intent;
 import android.content.res.Resources;
 import android.graphics.PointF;
 import android.graphics.Rect;
@@ -13,17 +11,12 @@ import android.graphics.drawable.Drawable;
 import android.inputmethodservice.Keyboard;
 import android.inputmethodservice.Keyboard.Key;
 import android.os.Build.VERSION;
-import android.os.Bundle;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewGroup.MarginLayoutParams;
-import android.view.animation.AccelerateInterpolator;
 import android.view.animation.Animation;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Interpolator;
@@ -40,17 +33,14 @@ import android.widget.RelativeLayout.LayoutParams;
 import androidx.core.content.ContextCompat;
 import com.liskovsoft.leankeyboard.addons.keyboards.KeyboardManager.KeyboardData;
 import com.liskovsoft.leankeyboard.addons.theme.ThemeManager;
-import com.liskovsoft.leankeyboard.addons.voice.RecognizerIntentWrapper;
 import com.liskovsoft.leankeyboard.helpers.PermissionHelpers;
 import com.liskovsoft.leankeyboard.activity.PermissionsActivity;
 import com.liskovsoft.leankeyboard.ime.LeanbackKeyboardController.InputListener;
 import com.liskovsoft.leankeyboard.ime.voice.RecognizerView;
-import com.liskovsoft.leankeyboard.ime.voice.SpeechLevelSource;
 import com.liskovsoft.leankeyboard.activity.settings.KbLayoutActivity;
 import com.liskovsoft.leankeyboard.activity.settings.KbSettingsActivity;
 import com.liskovsoft.leankeyboard.addons.keyboards.KeyboardManager;
 import com.liskovsoft.leankeyboard.helpers.Helpers;
-import com.liskovsoft.leankeyboard.helpers.MessageHelpers;
 import com.liskovsoft.leankeyboard.utils.LeanKeyPreferences;
 import com.liskovsoft.leankeykeyboard.R;
 
@@ -83,6 +73,10 @@ public class LeanbackKeyboardContainer {
     private Button mActionButtonView;
     private Button mCopyButton;
     private ClipboardPanel mClipboardPanel;
+    private DictationPanel mDictationPanel;
+    private RelativeLayout.LayoutParams mBeforeDictationLayout;
+    private int mBeforeDictationSuggestions;
+    private int mBeforeDictationBackground;
     private final float mAlphaIn;
     private final float mAlphaOut;
     private boolean mAutoEnterSpaceEnabled;
@@ -107,7 +101,6 @@ public class LeanbackKeyboardContainer {
     private PointF mPhysicalSelectPos = new PointF(2.0F, 0.5F);
     private PointF mPhysicalTouchPos = new PointF(2.0F, 0.5F);
     private LeanbackKeyboardView mPrevView;
-    private Intent mRecognizerIntent;
     private Rect mRect = new Rect();
     private RelativeLayout mRootView;
     private View mSelector;
@@ -117,9 +110,6 @@ public class LeanbackKeyboardContainer {
     private ThemeManager mThemeManager;
     private ScaleAnimation mSelectorAnimation;
     private ValueAnimator mSelectorAnimator;
-    private SpeechLevelSource mSpeechLevelSource;
-    private SpeechRecognizer mSpeechRecognizer;
-    private RecognizerIntentWrapper mRecognizerIntentWrapper;
     private LinearLayout mSuggestions;
     private View mSuggestionsBg;
     private HorizontalScrollView mSuggestionsContainer;
@@ -130,67 +120,19 @@ public class LeanbackKeyboardContainer {
     private PointF mTempPoint = new PointF();
     private boolean mTouchDown = false;
     private int mTouchState = TOUCH_STATE_NO_TOUCH;
-    private final int mVoiceAnimDur;
-    private final VoiceIntroAnimator mVoiceAnimator;
     private RecognizerView mVoiceButtonView;
     private boolean mVoiceEnabled;
     private boolean mVoiceKeyDismissesEnabled;
     private VoiceListener mVoiceListener;
-    private boolean mVoiceOn;
     private Float mX;
     private Float mY;
     private String mLabel;
 
-    private AnimatorListener mVoiceEnterListener = new AnimatorListener() {
-        @Override
-        public void onAnimationCancel(Animator animation) {
-        }
-
-        @Override
-        public void onAnimationEnd(Animator animation) {
-        }
-
-        @Override
-        public void onAnimationRepeat(Animator animation) {
-        }
-
-        @Override
-        public void onAnimationStart(Animator animation) {
-            mSelector.setVisibility(View.INVISIBLE);
-            startRecognition(mContext);
-        }
-    };
-
-    private AnimatorListener mVoiceExitListener = new AnimatorListener() {
-        @Override
-        public void onAnimationCancel(Animator animation) {
-        }
-
-        @Override
-        public void onAnimationEnd(Animator animation) {
-            mSelector.setVisibility(View.VISIBLE);
-        }
-
-        @Override
-        public void onAnimationRepeat(Animator animation) {
-        }
-
-        @Override
-        public void onAnimationStart(Animator animation) {
-            mVoiceButtonView.showNotListening();
-            mSpeechRecognizer.cancel();
-            mSpeechRecognizer.setRecognitionListener(null);
-            mVoiceOn = false;
-        }
-    };
-
     public LeanbackKeyboardContainer(Context context) {
         mContext = (LeanbackImeService) context;
         final Resources res = mContext.getResources();
-        mVoiceAnimDur = res.getInteger(R.integer.voice_anim_duration);
         mAlphaIn = res.getFraction(R.fraction.alpha_in, 1, 1);
         mAlphaOut = res.getFraction(R.fraction.alpha_out, 1, 1);
-        mVoiceAnimator = new LeanbackKeyboardContainer.VoiceIntroAnimator(mVoiceEnterListener, mVoiceExitListener);
         mRootView = (RelativeLayout) mContext.getLayoutInflater().inflate(R.layout.root_leanback, null);
         mKeyboardsContainer = mRootView.findViewById(R.id.keyboard);
         mSuggestionsBg = mRootView.findViewById(R.id.candidate_background);
@@ -216,26 +158,6 @@ public class LeanbackKeyboardContainer {
             final float value = (Float) animation.getAnimatedValue();
             mSelector.setScaleX(value);
             mSelector.setScaleY(value);
-        });
-        mSpeechLevelSource = new SpeechLevelSource();
-        mVoiceButtonView.setSpeechLevelSource(mSpeechLevelSource);
-        mSpeechRecognizer = SpeechRecognizer.createSpeechRecognizer(mContext);
-        mRecognizerIntentWrapper = new RecognizerIntentWrapper(mContext);
-        mVoiceButtonView.setCallback(new RecognizerView.Callback() {
-            @Override
-            public void onCancelRecordingClicked() {
-                cancelVoiceRecording();
-            }
-
-            @Override
-            public void onStartRecordingClicked() {
-                startVoiceRecording();
-            }
-
-            @Override
-            public void onStopRecordingClicked() {
-                cancelVoiceRecording();
-            }
         });
         mKeyboardManager = new KeyboardManager(mContext);
         initKeyboards();
@@ -540,32 +462,6 @@ public class LeanbackKeyboardContainer {
      * NOTE: Speech recognizer routine
      * @param context context
      */
-    private void startRecognition(Context context) {
-        // MANAGE_EXTERNAL_STORAGE does not work on Android 14
-        if ((PermissionHelpers.hasStoragePermissions(context) || VERSION.SDK_INT >= 34) &&
-            PermissionHelpers.hasMicPermissions(context)) {
-            if (SpeechRecognizer.isRecognitionAvailable(context)) {
-                mRecognizerIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                mRecognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                mRecognizerIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-                mSpeechRecognizer.setRecognitionListener(new MyVoiceRecognitionListener());
-
-                mSpeechRecognizer.startListening(mRecognizerIntent);
-            } else {
-                mRecognizerIntentWrapper.setListener(searchText -> mVoiceListener.onVoiceResult(searchText));
-                mRecognizerIntentWrapper.startListening();
-
-                //String noRecognition = "Seems that the voice recognition is not enabled on your device";
-                //
-                //MessageHelpers.showLongMessage(context, noRecognition);
-                //
-                //Log.e(TAG, noRecognition);
-            }
-        } else {
-            Helpers.startActivity(context, PermissionsActivity.class);
-        }
-    }
-
     public void alignSelector(final float x, final float y, final boolean playAnimation) {
         final float translatedX = x - (float) (mSelector.getWidth() / 2);
         final float translatedY = y - (float) (mSelector.getHeight() / 2);
@@ -592,7 +488,7 @@ public class LeanbackKeyboardContainer {
     }
 
     public void cancelVoiceRecording() {
-        mVoiceAnimator.startExitAnimation();
+        closeDictation();
     }
 
     public void clearSuggestions() {
@@ -927,10 +823,11 @@ public class LeanbackKeyboardContainer {
     }
 
     public boolean isVoiceVisible() {
-        return mVoiceButtonView.getVisibility() == View.VISIBLE;
+        return mDictationPanel != null;
     }
 
     public void onInitInputView() {
+        if (mDictationPanel != null || mClipboardPanel != null) return;
         resetFocusCursor();
         mSelector.setVisibility(View.VISIBLE);
     }
@@ -1023,14 +920,15 @@ public class LeanbackKeyboardContainer {
     }
 
     public void onStartInput(EditorInfo info) {
+        closeDictation();
         closeClipboardPanel();
         setImeOptions(mContext.getResources(), info);
-        mVoiceOn = false;
         mLabel = LeanbackUtils.getEditorLabel(info);
     }
 
     @SuppressLint("NewApi")
     public void onStartInputView() {
+        closeDictation();
         closeClipboardPanel();
         mCopyButton.setVisibility(mContext.isClipboardHistoryAllowed() ? View.VISIBLE : View.INVISIBLE);
         clearSuggestions();
@@ -1083,10 +981,7 @@ public class LeanbackKeyboardContainer {
     }
 
     public void onVoiceClick() {
-        if (mVoiceButtonView != null) {
-            mVoiceButtonView.onClick();
-        }
-
+        startVoiceRecording();
     }
 
     public void resetFocusCursor() {
@@ -1209,13 +1104,58 @@ public class LeanbackKeyboardContainer {
     }
 
     public void startVoiceRecording() {
-        if (mVoiceEnabled) {
-            if (!mVoiceKeyDismissesEnabled) {
-                mVoiceAnimator.startEnterAnimation();
-            } else {
-                mDismissListener.onDismiss(true);
-            }
+        if (mDictationPanel != null || mClipboardPanel != null) return;
+        if (!mVoiceEnabled || !mContext.canDictate()) {
+            android.widget.Toast.makeText(mContext, R.string.dictation_unavailable, android.widget.Toast.LENGTH_SHORT).show();
+            return;
         }
+        if (!PermissionHelpers.hasMicPermissions(mContext)) {
+            android.widget.Toast.makeText(mContext, R.string.dictation_permission, android.widget.Toast.LENGTH_SHORT).show();
+            Helpers.startActivity(mContext, PermissionsActivity.class);
+            return;
+        }
+        dismissMiniKeyboard();
+        mBeforeDictationLayout = (RelativeLayout.LayoutParams) mKeyboardsContainer.getLayoutParams();
+        mBeforeDictationSuggestions = mSuggestionsContainer.getVisibility();
+        mBeforeDictationBackground = mSuggestionsBg.getVisibility();
+        mSuggestionsContainer.setVisibility(View.GONE);
+        mSuggestionsBg.setVisibility(View.GONE);
+        DictationPanel panel = new DictationPanel(mContext, this::closeDictation);
+        mDictationPanel = panel;
+        panel.setId(R.id.dictation_panel);
+        int height = Math.round(112 * mContext.getResources().getDisplayMetrics().density);
+        RelativeLayout.LayoutParams panelParams = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height);
+        panelParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        mRootView.addView(panel, panelParams);
+        RelativeLayout.LayoutParams keyboardParams = new RelativeLayout.LayoutParams(
+                mBeforeDictationLayout.width, mBeforeDictationLayout.height);
+        keyboardParams.setMargins(mBeforeDictationLayout.leftMargin, mBeforeDictationLayout.topMargin,
+                mBeforeDictationLayout.rightMargin, mBeforeDictationLayout.bottomMargin);
+        keyboardParams.addRule(RelativeLayout.BELOW, R.id.dictation_panel);
+        keyboardParams.addRule(RelativeLayout.CENTER_HORIZONTAL);
+        mKeyboardsContainer.setLayoutParams(keyboardParams);
+        panel.bringToFront();
+        mSelector.setVisibility(View.INVISIBLE);
+        panel.start();
+    }
+
+    public boolean handleDictationKeyUp(int keyCode) {
+        return mDictationPanel != null && mDictationPanel.onRemoteKeyUp(keyCode);
+    }
+
+    public void closeDictation() {
+        DictationPanel panel = mDictationPanel;
+        if (panel == null) return;
+        mDictationPanel = null;
+        panel.dispose();
+        mRootView.removeView(panel);
+        if (mBeforeDictationLayout != null) {
+            mKeyboardsContainer.setLayoutParams(mBeforeDictationLayout);
+            mBeforeDictationLayout = null;
+        }
+        mSuggestionsContainer.setVisibility(mBeforeDictationSuggestions);
+        mSuggestionsBg.setVisibility(mBeforeDictationBackground);
+        mSelector.setVisibility(View.VISIBLE);
     }
 
     /**
@@ -1487,192 +1427,8 @@ public class LeanbackKeyboardContainer {
         }
     }
 
-    private class VoiceIntroAnimator {
-        private AnimatorListener mEnterListener;
-        private AnimatorListener mExitListener;
-        private ValueAnimator mValueAnimator;
-
-        public VoiceIntroAnimator(AnimatorListener enterListener, AnimatorListener exitListener) {
-            mEnterListener = enterListener;
-            mExitListener = exitListener;
-            mValueAnimator = ValueAnimator.ofFloat(mAlphaOut, mAlphaIn);
-            mValueAnimator.setDuration(mVoiceAnimDur);
-            mValueAnimator.setInterpolator(new AccelerateInterpolator());
-        }
-
-        private void start(final boolean enterVoice) {
-            mValueAnimator.cancel();
-            mValueAnimator.removeAllListeners();
-
-            AnimatorListener listener;
-
-            if (enterVoice) {
-                listener = mEnterListener;
-            } else {
-                listener = mExitListener;
-            }
-
-            mValueAnimator.addListener(listener);
-            mValueAnimator.removeAllUpdateListeners();
-            mValueAnimator.addUpdateListener(animation -> {
-                float scale = (Float) mValueAnimator.getAnimatedValue();
-                float calcOpacity = mAlphaIn + mAlphaOut - scale;
-                float opacity;
-                if (enterVoice) {
-                    opacity = calcOpacity;
-                } else {
-                    opacity = scale;
-                }
-
-                if (enterVoice) {
-                    calcOpacity = scale;
-                }
-
-                mMainKeyboardView.setAlpha(opacity);
-                mActionButtonView.setAlpha(opacity);
-                mCopyButton.setAlpha(opacity);
-                mVoiceButtonView.setAlpha(calcOpacity);
-                if (scale == mAlphaOut) {
-                    if (!enterVoice) {
-                        mMainKeyboardView.setVisibility(View.VISIBLE);
-                        mActionButtonView.setVisibility(View.VISIBLE);
-                        mCopyButton.setVisibility(mContext.isClipboardHistoryAllowed() ? View.VISIBLE : View.INVISIBLE);
-                        return;
-                    }
-
-                    mVoiceButtonView.setVisibility(View.VISIBLE);
-                } else if (scale == mAlphaIn) {
-                    if (enterVoice) {
-                        mMainKeyboardView.setVisibility(View.INVISIBLE);
-                        mActionButtonView.setVisibility(View.INVISIBLE);
-                        mCopyButton.setVisibility(View.INVISIBLE);
-                        return;
-                    }
-
-                    mVoiceButtonView.setVisibility(View.INVISIBLE);
-                }
-            });
-            mValueAnimator.start();
-        }
-
-        void startEnterAnimation() {
-            if (!isVoiceVisible() && !mValueAnimator.isRunning()) {
-                start(true);
-            }
-        }
-
-        void startExitAnimation() {
-            if (isVoiceVisible() && !mValueAnimator.isRunning()) {
-                start(false);
-            }
-        }
-    }
-
     public interface VoiceListener {
         void onVoiceResult(String result);
     }
 
-    private class MyVoiceRecognitionListener implements RecognitionListener {
-        float peakRmsLevel = 0.0F;
-        int rmsCounter = 0;
-
-        @Override
-        public void onBeginningOfSpeech() {
-            mVoiceButtonView.showRecording();
-        }
-
-        @Override
-        public void onBufferReceived(byte[] buffer) {
-            // NOP
-        }
-
-        @Override
-        public void onEndOfSpeech() {
-            mVoiceButtonView.showRecognizing();
-            mVoiceOn = false;
-        }
-
-        @Override
-        public void onError(int error) {
-            cancelVoiceRecording();
-
-            String errorMsg;
-
-            switch (error) {
-                case SpeechRecognizer.ERROR_SERVER:
-                    errorMsg = "recognizer error server error";
-                    break;
-                case SpeechRecognizer.ERROR_CLIENT:
-                    errorMsg = "recognizer error client error";
-                    break;
-                case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
-                    errorMsg = "recognizer error speech timeout";
-                    break;
-                case SpeechRecognizer.ERROR_NO_MATCH:
-                    errorMsg = "recognizer error no match";
-                    break;
-                default:
-                    errorMsg = "recognizer other error " + error;
-            }
-
-            MessageHelpers.showLongMessage(mContext, errorMsg);
-
-            Log.d(TAG, errorMsg);
-        }
-
-        @Override
-        public void onEvent(int eventType, Bundle bundle) {
-            // NOP
-        }
-
-        @Override
-        public void onPartialResults(Bundle bundle) {
-            // NOP
-        }
-
-        @Override
-        public void onReadyForSpeech(Bundle bundle) {
-            mVoiceButtonView.showListening();
-        }
-
-        @Override
-        public void onResults(Bundle bundle) {
-            List<String> results = bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-
-            if (results != null && mVoiceListener != null) {
-                mVoiceListener.onVoiceResult(results.get(0));
-            }
-
-            cancelVoiceRecording();
-        }
-
-        // TODO: not fully decompiled and may contains bugs
-        @Override
-        public void onRmsChanged(float rmsdB) {
-            synchronized (this) {
-                mVoiceOn = true;
-
-                int speechLevel = 0;
-
-                if (rmsdB >= 0) {
-                    speechLevel = (int) (rmsdB * 10f);
-                }
-
-                mSpeechLevelSource.setSpeechLevel(speechLevel);
-
-                peakRmsLevel = Math.max(peakRmsLevel, rmsdB);
-                rmsCounter++;
-
-                if (rmsCounter <= 100) {
-                    return;
-                }
-
-                if (peakRmsLevel < 0) {
-                    return;
-                }
-
-                mVoiceButtonView.showNotListening();
-            }
-        }
-    }
 }
