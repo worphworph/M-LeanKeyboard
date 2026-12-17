@@ -1,6 +1,9 @@
 name: M-LeanKeyboard APK
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/m-leankeyboard-apk.yml']
 permissions:
   contents: read
 concurrency:
