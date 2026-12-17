@@ -15,4 +15,5 @@
     <string name="dictation_partial">Partial result retained; review before inserting</string>
     <string name="dictation_unavailable">Voice recognition unavailable in this field</string>
     <string name="dictation_permission">Microphone permission required</string>
+    <item type="id" name="dictation_panel"/>
 </resources>
