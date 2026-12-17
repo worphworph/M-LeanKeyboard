@@ -22,8 +22,8 @@ android {
         applicationId "com.worphworph.mleankeyboard"
         minSdkVersion project.properties.minSdkVersion
         targetSdkVersion project.properties.targetSdkVersion
-        versionCode 205
-        versionName "6.1.35-m1"
+        versionCode 206
+        versionName "6.1.35-m2"
 
         testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
 
