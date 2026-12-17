@@ -81,6 +81,8 @@ public class LeanbackKeyboardContainer {
     public static final int DIRECTION_RIGHT = 4;
     private Keyboard mAbcKeyboard;
     private Button mActionButtonView;
+    private Button mCopyButton;
+    private ClipboardPanel mClipboardPanel;
     private final float mAlphaIn;
     private final float mAlphaOut;
     private boolean mAutoEnterSpaceEnabled;
@@ -197,6 +199,8 @@ public class LeanbackKeyboardContainer {
         mMainKeyboardView = (LeanbackKeyboardView) mRootView.findViewById(R.id.main_keyboard);
         mVoiceButtonView = (RecognizerView) mRootView.findViewById(R.id.voice);
         mActionButtonView = (Button) mRootView.findViewById(R.id.enter);
+        mCopyButton = (Button) mRootView.findViewById(R.id.copy_text);
+        mCopyButton.setOnClickListener(v -> onCopyClick());
         mSelector = mRootView.findViewById(R.id.selector);
         mKeySelector = mRootView.findViewById(R.id.key_selector);
         mKeySelectorSquare = ContextCompat.getDrawable(mContext, R.drawable.key_selector_square);
@@ -240,6 +244,8 @@ public class LeanbackKeyboardContainer {
     private void configureFocus(KeyFocus focus, Rect rect, int index, int type) {
         focus.type = type;
         focus.index = index;
+        focus.code = 0;
+        focus.label = null;
         focus.rect.set(rect);
     }
 
@@ -489,6 +495,10 @@ public class LeanbackKeyboardContainer {
                     mVoiceButtonView.setMicFocused(true);
                     dismissMiniKeyboard();
                     break;
+                case KeyFocus.TYPE_COPY:
+                    LeanbackUtils.sendAccessibilityEvent(mCopyButton, true);
+                    dismissMiniKeyboard();
+                    break;
                 case KeyFocus.TYPE_ACTION:
                     LeanbackUtils.sendAccessibilityEvent(mActionButtonView, true);
                     dismissMiniKeyboard();
@@ -640,6 +650,13 @@ public class LeanbackKeyboardContainer {
             escapeNorth();
             return false;
         } else if (newX > (float) actionLeft) {
+            if (mCopyButton.getVisibility() == View.VISIBLE) {
+                offsetRect(mRect, mCopyButton);
+                if (newY >= mRect.top) {
+                    configureFocus(focus, mRect, 0, KeyFocus.TYPE_COPY);
+                    return true;
+                }
+            }
             offsetRect(mRect, mActionButtonView);
             configureFocus(focus, mRect, 0, KeyFocus.TYPE_ACTION);
             return true;
@@ -679,6 +696,7 @@ public class LeanbackKeyboardContainer {
     }
 
     public void updateCyclicFocus(int dir, KeyFocus oldFocus, KeyFocus newFocus) {
+        if (newFocus.type == KeyFocus.TYPE_COPY || oldFocus.type == KeyFocus.TYPE_COPY) return;
         if (oldFocus.equals(newFocus) || LeanbackUtils.isSubmitButton(newFocus)) {
             if (LeanKeyPreferences.instance(mContext).isCyclicNavigationEnabled()) {
                 if (dir == DIRECTION_RIGHT || dir == DIRECTION_LEFT) {
@@ -737,6 +755,13 @@ public class LeanbackKeyboardContainer {
         switch (startFocus.type) {
             case KeyFocus.TYPE_MAIN:
                 Key key = getKey(startFocus.type, startFocus.index);
+                if (key == null) return false;
+                if ((direction & DIRECTION_RIGHT) != 0 && startFocus.code == LeanbackKeyboardView.KEYCODE_CLIPBOARD
+                        && mCopyButton.getVisibility() == View.VISIBLE) {
+                    offsetRect(mRect, mCopyButton);
+                    configureFocus(nextFocus, mRect, 0, KeyFocus.TYPE_COPY);
+                    return true;
+                }
                 float centerDelta = (float) startFocus.rect.height() / 2.0F;
                 float centerX = (float) startFocus.rect.centerX();
                 float centerY = (float) startFocus.rect.centerY();
@@ -771,7 +796,32 @@ public class LeanbackKeyboardContainer {
             case KeyFocus.TYPE_VOICE:
             default:
                 break;
+            case KeyFocus.TYPE_COPY:
+                if ((direction & DIRECTION_UP) != 0) {
+                    offsetRect(mRect, mActionButtonView);
+                    configureFocus(nextFocus, mRect, 0, KeyFocus.TYPE_ACTION);
+                    return true;
+                }
+                if ((direction & DIRECTION_LEFT) != 0) {
+                    List<Key> keys = mMainKeyboardView.getKeyboard().getKeys();
+                    offsetRect(mRect, mMainKeyboardView);
+                    for (int i = 0; i < keys.size(); i++) {
+                        Key candidate = keys.get(i);
+                        if (candidate.codes[0] == LeanbackKeyboardView.KEYCODE_CLIPBOARD) {
+                            configureFocus(nextFocus, mRect, i, candidate, KeyFocus.TYPE_MAIN);
+                            return true;
+                        }
+                    }
+                    return getBestFocus((float) (mRect.right - 1), (float) startFocus.rect.centerY(), nextFocus);
+                }
+                nextFocus.set(startFocus);
+                return true;
             case KeyFocus.TYPE_ACTION:
+                if ((direction & DIRECTION_DOWN) != 0 && mCopyButton.getVisibility() == View.VISIBLE) {
+                    offsetRect(mRect, mCopyButton);
+                    configureFocus(nextFocus, mRect, 0, KeyFocus.TYPE_COPY);
+                    return true;
+                }
                 offsetRect(mRect, mMainKeyboardView);
                 if ((direction & DIRECTION_LEFT) != 0) {
                     return getBestFocus((float) mRect.right, null, nextFocus);
@@ -887,7 +937,11 @@ public class LeanbackKeyboardContainer {
 
     public boolean onKeyLongPress() {
         int keyCode = mCurrKeyInfo.code;
-        if (keyCode == LeanbackKeyboardView.KEYCODE_SHIFT) {
+        if (keyCode == LeanbackKeyboardView.KEYCODE_CLIPBOARD && mCurrKeyInfo.type == KeyFocus.TYPE_MAIN) {
+            openClipboardPanel();
+            setTouchState(TOUCH_STATE_NO_TOUCH);
+            return true;
+        } else if (keyCode == LeanbackKeyboardView.KEYCODE_SHIFT) {
             onToggleCapsLock();
             setTouchState(LeanbackKeyboardContainer.TOUCH_STATE_NO_TOUCH);
             return true;
@@ -968,6 +1022,7 @@ public class LeanbackKeyboardContainer {
     }
 
     public void onStartInput(EditorInfo info) {
+        closeClipboardPanel();
         setImeOptions(mContext.getResources(), info);
         mVoiceOn = false;
         mLabel = LeanbackUtils.getEditorLabel(info);
@@ -975,6 +1030,8 @@ public class LeanbackKeyboardContainer {
 
     @SuppressLint("NewApi")
     public void onStartInputView() {
+        closeClipboardPanel();
+        mCopyButton.setVisibility(mContext.isClipboardHistoryAllowed() ? View.VISIBLE : View.INVISIBLE);
         clearSuggestions();
         LayoutParams params = (LayoutParams) mKeyboardsContainer.getLayoutParams();
         if (mSuggestionsEnabled) {
@@ -1048,6 +1105,7 @@ public class LeanbackKeyboardContainer {
         mVoiceButtonView.setAlpha(mAlphaOut);
         mMainKeyboardView.setVisibility(View.VISIBLE);
         mActionButtonView.setVisibility(View.VISIBLE);
+        mCopyButton.setVisibility(mContext.isClipboardHistoryAllowed() ? View.VISIBLE : View.INVISIBLE);
         mVoiceButtonView.setVisibility(View.INVISIBLE);
     }
 
@@ -1247,6 +1305,46 @@ public class LeanbackKeyboardContainer {
         switchToNextKeyboard();
     }
 
+    public void onCopyClick() {
+        int message;
+        if (!mContext.isClipboardHistoryAllowed()) message = R.string.clipboard_unavailable;
+        else message = mContext.copySelectedText() ? R.string.clipboard_copied : R.string.clipboard_no_selection;
+        android.widget.Toast.makeText(mContext, message, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void openClipboardPanel() {
+        if (mClipboardPanel != null) return;
+        if (!mContext.isClipboardHistoryAllowed() || mContext.clipboardHistory() == null) {
+            android.widget.Toast.makeText(mContext, R.string.clipboard_unavailable, android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        dismissMiniKeyboard();
+        mClipboardPanel = new ClipboardPanel(mContext, mContext.clipboardHistory(), this::closeClipboardPanel);
+        RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        params.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        mRootView.addView(mClipboardPanel, params);
+        mClipboardPanel.bringToFront();
+        mSelector.setVisibility(View.INVISIBLE);
+    }
+
+    public boolean isClipboardPanelOpen() {
+        return mClipboardPanel != null;
+    }
+
+    public boolean handleClipboardPanelKeyUp(int keyCode) {
+        return mClipboardPanel != null && mClipboardPanel.onRemoteKeyUp(keyCode);
+    }
+
+    public void closeClipboardPanel() {
+        if (mClipboardPanel != null) {
+            mRootView.removeView(mClipboardPanel);
+            mClipboardPanel = null;
+            mSelector.setVisibility(View.VISIBLE);
+        }
+    }
+
     public void onClipboardClick(InputListener listener) {
         mContext.pasteClipboard(listener);
     }
@@ -1257,6 +1355,7 @@ public class LeanbackKeyboardContainer {
 
     public static class KeyFocus {
         public static final int TYPE_ACTION = 2;
+        public static final int TYPE_COPY = 4;
         public static final int TYPE_INVALID = -1;
         public static final int TYPE_MAIN = 0;
         public static final int TYPE_SUGGESTION = 3;
@@ -1429,11 +1528,13 @@ public class LeanbackKeyboardContainer {
 
                 mMainKeyboardView.setAlpha(opacity);
                 mActionButtonView.setAlpha(opacity);
+                mCopyButton.setAlpha(opacity);
                 mVoiceButtonView.setAlpha(calcOpacity);
                 if (scale == mAlphaOut) {
                     if (!enterVoice) {
                         mMainKeyboardView.setVisibility(View.VISIBLE);
                         mActionButtonView.setVisibility(View.VISIBLE);
+                        mCopyButton.setVisibility(mContext.isClipboardHistoryAllowed() ? View.VISIBLE : View.INVISIBLE);
                         return;
                     }
 
@@ -1442,6 +1543,7 @@ public class LeanbackKeyboardContainer {
                     if (enterVoice) {
                         mMainKeyboardView.setVisibility(View.INVISIBLE);
                         mActionButtonView.setVisibility(View.INVISIBLE);
+                        mCopyButton.setVisibility(View.INVISIBLE);
                         return;
                     }
 
