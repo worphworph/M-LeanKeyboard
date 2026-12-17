@@ -35,17 +35,25 @@ public class KeyboardManager {
 
     private List<KeyboardData> buildAllKeyboards() {
         List<KeyboardData> keyboards = new ArrayList<>();
-        if (!mKeyboardBuilders.isEmpty()) {
-            for (KeyboardBuilder builder : mKeyboardBuilders) {
-                KeyboardData data = new KeyboardData();
-                data.abcKeyboard = builder.createAbcKeyboard();
-                data.symKeyboard = builder.createSymKeyboard();
-                data.numKeyboard = builder.createNumKeyboard();
-
-                keyboards.add(data);
-            }
-        }
+        for (int i = 0; i < mKeyboardBuilders.size(); i++) keyboards.add(null);
         return keyboards;
+    }
+
+    private KeyboardData getOrCreate(int index) {
+        KeyboardData data = mAllKeyboards.get(index);
+        if (data == null) {
+            KeyboardBuilder builder = mKeyboardBuilders.get(index);
+            data = new KeyboardData();
+            data.abcKeyboard = builder.createAbcKeyboard();
+            data.symKeyboard = builder.createSymKeyboard();
+            data.numKeyboard = builder.createNumKeyboard();
+            mAllKeyboards.set(index, data);
+        }
+        return data;
+    }
+
+    public boolean needsReload() {
+        return mAllKeyboards == null || mKeyboardFactory.needUpdate();
     }
 
     /**
@@ -67,7 +75,7 @@ public class KeyboardManager {
 
         mKeyboardIndex = mKeyboardIndex < mAllKeyboards.size() ? mKeyboardIndex : 0;
 
-        KeyboardData kbd = mAllKeyboards.get(mKeyboardIndex);
+        KeyboardData kbd = getOrCreate(mKeyboardIndex);
 
         if (kbd == null) {
             throw new IllegalStateException(String.format("Keyboard %s not initialized", mKeyboardIndex));
@@ -90,14 +98,14 @@ public class KeyboardManager {
      * Get current keyboard
      */
     public KeyboardData get() {
-        if (mAllKeyboards == null) {
+        if (needsReload()) {
             load();
         }
 
-        if (mAllKeyboards.size() <= mKeyboardIndex) {
+        if (mKeyboardIndex < 0 || mAllKeyboards.size() <= mKeyboardIndex) {
             mKeyboardIndex = 0;
         }
 
-        return mAllKeyboards.get(mKeyboardIndex);
+        return getOrCreate(mKeyboardIndex);
     }
 }
