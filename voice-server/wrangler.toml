@@ -1,0 +1,12 @@
+name = "m-voice-server"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-17"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+
+[ai]
+binding = "AI"
+
+[observability]
+enabled = false
