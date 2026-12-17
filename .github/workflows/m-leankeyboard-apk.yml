@@ -1,15 +1,6 @@
 name: M-LeanKeyboard APK
 on:
   workflow_dispatch:
-  push:
-    branches: [master]
-    paths:
-      - 'leankeykeyboard/**'
-      - 'build.gradle'
-      - 'settings.gradle'
-      - 'gradle/**'
-      - 'gradle.properties'
-      - '.github/workflows/m-leankeyboard-apk.yml'
 permissions:
   contents: read
 concurrency:
