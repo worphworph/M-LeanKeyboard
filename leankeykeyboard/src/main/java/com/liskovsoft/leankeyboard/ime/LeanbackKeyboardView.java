@@ -153,6 +153,7 @@ public class LeanbackKeyboardView extends FrameLayout {
         mUnfocusStartDelay = res.getInteger(R.integer.unfocused_anim_delay);
         mInactiveMiniKbAlpha = res.getInteger(R.integer.inactive_mini_kb_alpha);
         mConverter = new KeyConverter();
+        styledAttrs.recycle();
     }
 
     private void adjustCase(KeyHolder keyHolder) {
@@ -188,8 +189,9 @@ public class LeanbackKeyboardView extends FrameLayout {
         ImageView image = mKeyImageViews[keyIndex];
         if (image == null) {
             image = new ImageView(getContext());
-            addView(image, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+            mRenderStamps[keyIndex] = null;
         }
+        if (image.getParent() == null) addView(image, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         boolean enlarged = LeanKeyPreferences.instance(getContext()).getEnlargeKeyboard();
         int shift = key.codes[0] == KEYCODE_SHIFT ? mShiftState : -1;
         RenderStamp previous = mRenderStamps[keyIndex];
@@ -638,6 +640,7 @@ public class LeanbackKeyboardView extends FrameLayout {
      */
     public void setShiftState(int state) {
         if (mShiftState != state) {
+            if (mKeyboard == null) { mShiftState = state; return; }
             switch (state) {
                 case SHIFT_OFF:
                     mKeyboard.setShifted(false);
