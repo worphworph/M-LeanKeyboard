@@ -11,5 +11,6 @@
     </FrameLayout>
     <FrameLayout android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_toRightOf="@id/keyboard" android:layout_alignTop="@id/keyboard" android:layout_alignBottom="@id/keyboard" android:layout_alignParentRight="true">
         <Button android:id="@+id/enter" android:textSize="@dimen/enter_key_font_size" android:textColor="@color/enter_key_font_color" android:layout_gravity="center" android:background="@null" android:paddingLeft="@dimen/enter_key_padding_horizontal" android:paddingRight="@dimen/enter_key_padding_horizontal" android:layout_width="wrap_content" android:layout_height="@dimen/enter_key_height" android:text="@string/label_next_key" android:fontFamily="sans-serif-regular" />
+        <Button android:id="@+id/copy_text" android:text="@string/clipboard_copy" android:textSize="@dimen/function_key_mode_change_font_size" android:textColor="@color/enter_key_font_color" android:background="@null" android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="@dimen/key_height" android:layout_width="wrap_content" android:layout_height="@dimen/enter_key_height" android:padding="0dp" android:minWidth="0dp" android:minHeight="0dp" android:focusable="false" />
     </FrameLayout>
 </RelativeLayout>
