@@ -44,6 +44,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     public static final String COMMAND_RESTART = "restart";
     private boolean mForceShowKbd;
     private ClipboardHistory mClipboardHistory;
+    private long mEditorGeneration;
 
     @SuppressLint("HandlerLeak")
     private final Handler mHandler = new Handler() {
@@ -179,6 +180,27 @@ public class LeanbackImeService extends KeyMapperImeService {
         }
     }
 
+    long editorGeneration() { return mEditorGeneration; }
+
+    boolean canDictate() {
+        EditorInfo info = getCurrentInputEditorInfo();
+        return isClipboardHistoryAllowed() && info != null
+                && (info.inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT;
+    }
+
+    boolean insertDictationText(long editorGeneration, String text) {
+        if (editorGeneration != mEditorGeneration || !canDictate() || text == null || text.trim().isEmpty()) return false;
+        InputConnection connection = getCurrentInputConnection();
+        try {
+            if (connection == null || !connection.commitText(text, 1)) return false;
+            mEnterSpaceBeforeCommitting = false;
+            clearSuggestionsDelayed();
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
     ClipboardHistory clipboardHistory() {
         return mClipboardHistory;
     }
@@ -210,8 +232,10 @@ public class LeanbackImeService extends KeyMapperImeService {
                     mEnterSpaceBeforeCommitting = false;
                     updateSuggestions = true;
                     break;
-                case InputListener.ENTRY_TYPE_SUGGESTION:
                 case InputListener.ENTRY_TYPE_VOICE:
+                    updateSuggestions = insertDictationText(mEditorGeneration, text == null ? null : text.toString());
+                    break;
+                case InputListener.ENTRY_TYPE_SUGGESTION:
                     clearSuggestionsDelayed();
                     if (!mSuggestionsFactory.shouldSuggestionsAmend()) {
                         connection.deleteSurroundingText(LeanbackUtils.getCharLengthBeforeCursor(connection), LeanbackUtils.getCharLengthAfterCursor(connection));
@@ -362,6 +386,8 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onFinishInputView(boolean finishingInput) {
+        ++mEditorGeneration;
+        if (mKeyboardController != null) mKeyboardController.closeDictation();
         if (mKeyboardController != null) mKeyboardController.closeClipboardPanel();
         super.onFinishInputView(finishingInput);
         sendBroadcast(new Intent(IME_CLOSE));
@@ -452,6 +478,8 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onStartInput(EditorInfo info, boolean restarting) {
+        ++mEditorGeneration;
+        if (mKeyboardController != null) mKeyboardController.closeDictation();
         if (mKeyboardController != null) mKeyboardController.closeClipboardPanel();
         super.onStartInput(info, restarting);
         mEnterSpaceBeforeCommitting = false;
@@ -478,6 +506,20 @@ public class LeanbackImeService extends KeyMapperImeService {
             //    connection.commitText(text, 1);
             //}
         }
+    }
+
+    @Override
+    public void onFinishInput() {
+        ++mEditorGeneration;
+        if (mKeyboardController != null) mKeyboardController.closeDictation();
+        super.onFinishInput();
+    }
+
+    @Override
+    public void onDestroy() {
+        ++mEditorGeneration;
+        if (mKeyboardController != null) mKeyboardController.closeDictation();
+        super.onDestroy();
     }
 
     private void reInitKeyboard() {
