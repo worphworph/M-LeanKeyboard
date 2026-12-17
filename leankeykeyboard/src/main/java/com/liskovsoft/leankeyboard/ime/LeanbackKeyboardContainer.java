@@ -225,7 +225,17 @@ public class LeanbackKeyboardContainer {
     }
 
     public void initKeyboards() {
+        mKeyboardManager.load();
         updateAddonKeyboard();
+    }
+
+    public void prepareForHide() {
+        closeDictation();
+        closeClipboardPanel();
+        dismissMiniKeyboard();
+        mSelectorAnimator.cancel();
+        setTouchStateInternal(TOUCH_STATE_NO_TOUCH);
+        mMainKeyboardView.setFocus(-1, false);
     }
 
     private boolean isMatch(Locale var1, Locale[] var2) {
@@ -921,6 +931,7 @@ public class LeanbackKeyboardContainer {
 
     @SuppressLint("NewApi")
     public void onStartInputView() {
+        if (mKeyboardManager.needsReload() || mMainKeyboardView.getKeyboard() == null) updateAddonKeyboard();
         closeDictation();
         closeClipboardPanel();
         mCopyButton.setVisibility(mContext.isClipboardHistoryAllowed() ? View.VISIBLE : View.INVISIBLE);
@@ -938,6 +949,7 @@ public class LeanbackKeyboardContainer {
 
         mKeyboardsContainer.setLayoutParams(params);
         mMainKeyboardView.setKeyboard(mInitialMainKeyboard);
+        if (mMainKeyboardView.getChildCount() == 0) mMainKeyboardView.invalidateAllKeys();
         mVoiceButtonView.setMicEnabled(mVoiceEnabled);
         resetVoice();
         dismissMiniKeyboard();
@@ -1175,7 +1187,6 @@ public class LeanbackKeyboardContainer {
     }
 
     public void updateAddonKeyboard() {
-        mKeyboardManager.load(); // force reload to fix such errors as invisible kbd
         KeyboardData keyboard = mKeyboardManager.get();
         mInitialMainKeyboard = keyboard.abcKeyboard;
         mAbcKeyboard = keyboard.abcKeyboard;
