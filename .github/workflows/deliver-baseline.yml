@@ -1,0 +1,28 @@
+name: Deliver signed baseline
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/deliver-baseline.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  deliver:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: M-LeanKeyboard-APK
+          run-id: 50162045969
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Verify exact previously signed artifact
+        run: |
+          echo 'ff166043be0ae048359129cea857c4d99ed05eb1112040b6abe062efdefdde35  dist/M-LeanKeyboard.apk' | sha256sum -c -
+      - name: Publish baseline test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create v6.1.35-m1 dist/M-LeanKeyboard.apk --target 6a80cbd81bccd604c7df2377c4eb00eb77895c7d --prerelease --title 'M-LeanKeyboard 6.1.35-m1 (baseline test)' --notes 'Signed baseline test APK; no new keyboard features. SHA-256: ff166043be0ae048359129cea857c4d99ed05eb1112040b6abe062efdefdde35.'
