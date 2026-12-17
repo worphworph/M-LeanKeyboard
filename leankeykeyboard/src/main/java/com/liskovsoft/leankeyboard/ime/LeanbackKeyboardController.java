@@ -366,12 +366,6 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             mContainer.cancelVoiceRecording();
             handled = false;
-        } else if (mContainer.isVoiceVisible()) {
-            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
-                mContainer.cancelVoiceRecording();
-            }
-
-            handled = true;
         } else {
             handled = true;
             switch (keyCode) {
@@ -452,8 +446,6 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
 
         if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
             handled = false;
-        } else if (mContainer.isVoiceVisible()) {
-            handled = true;
         } else {
             handled = true;
             switch (keyCode) {
@@ -740,9 +732,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
 
     public boolean onKeyUp(int keyCode, KeyEvent keyEvent) {
         if (mContainer.isVoiceVisible()) {
-
             return mContainer.handleDictationKeyUp(getSimplifiedKey(keyCode));
-
         }
 
         if (mContainer.isClipboardPanelOpen() && !mLongPressHandled) {
@@ -981,9 +971,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
 
         public boolean onKeyUp(int keyCode, KeyEvent event) {
             if (mContainer.isVoiceVisible()) {
-
                 return mContainer.handleDictationKeyUp(getSimplifiedKey(keyCode));
-
             }
 
             if (mContainer.isClipboardPanelOpen() && !mLongPressHandled) {
