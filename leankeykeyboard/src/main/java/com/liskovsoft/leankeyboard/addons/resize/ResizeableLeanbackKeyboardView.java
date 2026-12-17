@@ -15,6 +15,7 @@ public class ResizeableLeanbackKeyboardView extends LeanbackKeyboardView {
     private final int mModeChangeTextSizeOrigin;
     private final float mSizeFactor = 1.3f;
     private int mKeyOriginWidth;
+    private final java.util.WeakHashMap<Keyboard, java.lang.ref.WeakReference<Keyboard>> mWrappers = new java.util.WeakHashMap<>();
 
     public ResizeableLeanbackKeyboardView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -29,7 +30,13 @@ public class ResizeableLeanbackKeyboardView extends LeanbackKeyboardView {
             mKeyTextSize = (int) (mKeyTextSizeOrigin * mSizeFactor);
             mModeChangeTextSize = (int) (mModeChangeTextSizeOrigin * mSizeFactor);
 
-            keyboard = updateKeyboard(keyboard);
+            java.lang.ref.WeakReference<Keyboard> reference = mWrappers.get(keyboard);
+            Keyboard wrapper = reference == null ? null : reference.get();
+            if (wrapper == null) {
+                wrapper = updateKeyboard(keyboard);
+                mWrappers.put(keyboard, new java.lang.ref.WeakReference<>(wrapper));
+            }
+            keyboard = wrapper;
         } else {
             mKeyTextSize = mKeyTextSizeOrigin;
             mModeChangeTextSize = mModeChangeTextSizeOrigin;
