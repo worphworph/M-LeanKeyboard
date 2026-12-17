@@ -9,8 +9,12 @@ on:
       - 'settings.gradle'
       - 'gradle/**'
       - 'gradle.properties'
+      - '.github/workflows/m-leankeyboard-apk.yml'
 permissions:
   contents: read
+concurrency:
+  group: m-leankeyboard-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
