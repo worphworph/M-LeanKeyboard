@@ -9,14 +9,23 @@ on:
       - 'settings.gradle'
       - 'gradle/**'
       - 'gradle.properties'
-      - '.github/workflows/m-leankeyboard-apk.yml'
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
+      - name: Require configured signing secret
+        env:
+          SIGNING: ${{ secrets.M_LEANKEYBOARD_SIGNING }}
+        run: |
+          if [ -z "$SIGNING" ]; then
+            echo '::error::Configure repository secret M_LEANKEYBOARD_SIGNING before building.'
+            exit 1
+          fi
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -33,18 +42,37 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
       - name: Compile baseline APK
         run: bash ./gradlew --no-daemon --stacktrace :leankeykeyboard:assembleOriginDebug
-      - name: Verify package and signature
+      - name: Sign APK with persistent key
+        shell: bash
+        env:
+          SIGNING: ${{ secrets.M_LEANKEYBOARD_SIGNING }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keydir=$(mktemp -d)
+          trap 'rm -rf "$keydir"' EXIT
+          export KEY_PASSWORD="${SIGNING%%:*}"
+          key_b64="${SIGNING#*:}"
+          test -n "$KEY_PASSWORD" && test -n "$key_b64" && test "$SIGNING" != "$key_b64"
+          echo "::add-mask::$KEY_PASSWORD"
+          echo "::add-mask::$key_b64"
+          printf '%s' "$key_b64" | base64 --decode > "$keydir/signing.p12"
+          unset SIGNING key_b64
+          apk=$(find leankeykeyboard/build/outputs/apk/origin/debug -name '*.apk' -print -quit)
+          test -n "$apk"
+          mkdir -p dist
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$keydir/signing.p12" --ks-type PKCS12 --ks-key-alias m-leankeyboard --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD --out dist/M-LeanKeyboard.apk "$apk"
+          unset KEY_PASSWORD
+      - name: Verify package and pinned certificate
         shell: bash
         run: |
           set -euo pipefail
-          apk=$(find leankeykeyboard/build/outputs/apk/origin/debug -name '*.apk' -print -quit)
-          test -n "$apk"
+          apk=dist/M-LeanKeyboard.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | tee /tmp/apk-badging.txt
           grep -F "package: name='com.worphworph.mleankeyboard'" /tmp/apk-badging.txt
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
-          mkdir -p dist
-          cp "$apk" dist/M-LeanKeyboard.apk
-          sha256sum dist/M-LeanKeyboard.apk > dist/SHA256SUMS.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/apk-cert.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 816d1521e95747184c0fe86373a636983e5649c82c3ca28e2827cddf3d7a68a5' /tmp/apk-cert.txt
+          sha256sum "$apk" > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: M-LeanKeyboard-APK
