@@ -56,7 +56,7 @@ final class DictationPanel extends LinearLayout implements DictationSession.List
         preview = text("", 15);
         preview.setGravity(Gravity.CENTER_VERTICAL);
         preview.setMaxLines(2);
-        preview.setEllipsize(TextUtils.TruncateAt.START);
+        preview.setEllipsize(TextUtils.TruncateAt.END);
         addView(preview, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
 
         LinearLayout footer = new LinearLayout(service);
@@ -112,7 +112,8 @@ final class DictationPanel extends LinearLayout implements DictationSession.List
         else if (session.partialRetained() && !running() && !busy()) stateLabel = tr(R.string.dictation_partial);
         status.setText(stateLabel);
         String draft = session.text();
-        preview.setText(draft.isEmpty() ? tr(R.string.dictation_hint) : draft);
+        String visibleDraft = draft.length() > 320 ? "… " + draft.substring(draft.offsetByCodePoints(draft.length(), -Math.min(320, draft.codePointCount(0, draft.length())))) : draft;
+        preview.setText(draft.isEmpty() ? tr(R.string.dictation_hint) : visibleDraft);
         controls[0].setText(tr(running() ? R.string.dictation_pause : R.string.dictation_start));
         controls[1].setText(tr(R.string.dictation_insert));
         controls[2].setText(tr(R.string.dictation_language) + " " + ("pl-PL".equals(session.language()) ? "PL" : "EN"));
