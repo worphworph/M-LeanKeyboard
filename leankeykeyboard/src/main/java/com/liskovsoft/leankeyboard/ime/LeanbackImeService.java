@@ -164,6 +164,21 @@ public class LeanbackImeService extends KeyMapperImeService {
         }
     }
 
+    void pasteHistoryText(String text) {
+        if (!isClipboardHistoryAllowed() || !ClipboardHistory.valid(text)) return;
+        InputConnection connection = getCurrentInputConnection();
+        if (connection == null) return;
+        try {
+            if (connection.commitText(text, 1)) {
+                mEnterSpaceBeforeCommitting = false;
+                clearSuggestionsDelayed();
+                if (mClipboardHistory != null) mClipboardHistory.record(text);
+            }
+        } catch (RuntimeException ignored) {
+            // Editor no longer available.
+        }
+    }
+
     ClipboardHistory clipboardHistory() {
         return mClipboardHistory;
     }
@@ -347,6 +362,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onFinishInputView(boolean finishingInput) {
+        if (mKeyboardController != null) mKeyboardController.closeClipboardPanel();
         super.onFinishInputView(finishingInput);
         sendBroadcast(new Intent(IME_CLOSE));
         mSuggestionsFactory.clearSuggestions();
@@ -436,6 +452,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onStartInput(EditorInfo info, boolean restarting) {
+        if (mKeyboardController != null) mKeyboardController.closeClipboardPanel();
         super.onStartInput(info, restarting);
         mEnterSpaceBeforeCommitting = false;
         mSuggestionsFactory.onStartInput(info);
