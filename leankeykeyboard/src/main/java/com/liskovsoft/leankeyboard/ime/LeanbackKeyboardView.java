@@ -63,6 +63,9 @@ public class LeanbackKeyboardView extends FrameLayout {
     private final float mFocusedScale;
     private final int mInactiveMiniKbAlpha;
     private ImageView[] mKeyImageViews;
+    private RenderStamp[] mRenderStamps;
+    private final Typeface mRegularTypeface = Typeface.create("sans-serif", Typeface.NORMAL);
+    private final Typeface mLightTypeface = Typeface.create("sans-serif-light", Typeface.NORMAL);
     private int mKeyTextColor;
     private Keyboard mKeyboard;
     private KeyHolder[] mKeys;
@@ -181,29 +184,39 @@ public class LeanbackKeyboardView extends FrameLayout {
             label = key.label.toString();
         }
 
-        if (Log.isLoggable(TAG, Log.DEBUG)) {
-            Log.d(TAG, "LABEL: " + key.label + "->" + label);
+        // Reuse the existing view and its immutable bitmap when only focus/position changes.
+        ImageView image = mKeyImageViews[keyIndex];
+        if (image == null) {
+            image = new ImageView(getContext());
+            addView(image, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         }
-
+        boolean enlarged = LeanKeyPreferences.instance(getContext()).getEnlargeKeyboard();
+        int shift = key.codes[0] == KEYCODE_SHIFT ? mShiftState : -1;
+        RenderStamp previous = mRenderStamps[keyIndex];
+        RenderStamp stamp = new RenderStamp(label, key.icon, key.width, key.height,
+                mKeyTextColor, mKeyTextSize, mModeChangeTextSize, shift, enlarged, mCustomCapsLockDrawable);
+        if (previous == null || !previous.matches(stamp)) {
         Bitmap bitmap = Bitmap.createBitmap(key.width, key.height, Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         Paint paint = mPaint;
         paint.setColor(mKeyTextColor);
         canvas.drawARGB(0, 0, 0, 0);
-        if (key.icon != null) {
+        Drawable icon = key.icon;
+        if (icon != null) {
             if (key.codes[0] == NOT_A_KEY) {
+                // Draw the selected shift icon without mutating the source keyboard.
                 switch (mShiftState) {
                     case SHIFT_OFF:
-                        key.icon = ContextCompat.getDrawable(getContext(), R.drawable.ic_ime_shift_off);
+                        icon = ContextCompat.getDrawable(getContext(), R.drawable.ic_ime_shift_off);
                         break;
                     case SHIFT_ON:
-                        key.icon = ContextCompat.getDrawable(getContext(), R.drawable.ic_ime_shift_on);
+                        icon = ContextCompat.getDrawable(getContext(), R.drawable.ic_ime_shift_on);
                         break;
                     case SHIFT_LOCKED:
                         if (mCustomCapsLockDrawable != null) {
-                            key.icon = mCustomCapsLockDrawable;
+                            icon = mCustomCapsLockDrawable;
                         } else {
-                            key.icon = ContextCompat.getDrawable(getContext(), R.drawable.ic_ime_shift_lock_on);
+                            icon = ContextCompat.getDrawable(getContext(), R.drawable.ic_ime_shift_lock_on);
                         }
                 }
             }
@@ -219,7 +232,7 @@ public class LeanbackKeyboardView extends FrameLayout {
                 iconHeight = newSize;
             }
 
-            if (key.codes[0] == ASCII_SPACE && LeanKeyPreferences.instance(getContext()).getEnlargeKeyboard()) {
+            if (key.codes[0] == ASCII_SPACE && enlarged) {
                 // space fix for large interface
                 float gap = getResources().getDimension(R.dimen.keyboard_horizontal_gap);
                 float gapDelta = (gap * 1.3f) - gap;
@@ -230,16 +243,16 @@ public class LeanbackKeyboardView extends FrameLayout {
             int dy = (key.height - padding.top - padding.bottom - iconHeight) / 2 + padding.top;
 
             canvas.translate((float) dx, (float) dy);
-            key.icon.setBounds(0, 0, iconWidth, iconHeight);
-            key.icon.draw(canvas);
+            icon.setBounds(0, 0, iconWidth, iconHeight);
+            icon.draw(canvas);
             canvas.translate((float) (-dx), (float) (-dy));
         } else if (label != null) {
             if (label.length() > 1) {
                 paint.setTextSize((float) mModeChangeTextSize);
-                paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+                paint.setTypeface(mRegularTypeface);
             } else {
                 paint.setTextSize((float) mKeyTextSize);
-                paint.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+                paint.setTypeface(mLightTypeface);
             }
 
             canvas.drawText(
@@ -251,11 +264,10 @@ public class LeanbackKeyboardView extends FrameLayout {
             paint.setShadowLayer(0.0F, 0.0F, 0.0F, 0);
         }
 
-        ImageView image = new ImageView(getContext());
         image.setImageBitmap(bitmap);
+        mRenderStamps[keyIndex] = stamp;
+        }
         image.setContentDescription(label);
-        // Adds key views to root window
-        addView(image, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         // Set position manually for each key
         image.setX((float) (key.x + kbdPaddingLeft));
         image.setY((float) (key.y + kbdPaddingTop));
@@ -273,33 +285,50 @@ public class LeanbackKeyboardView extends FrameLayout {
     }
 
     private void createKeyImageViews(KeyHolder[] keys) {
-        if (mKeyImageViews != null) {
-            ImageView[] images = mKeyImageViews;
-            int totalImages = images.length;
-
-            for (int i = 0; i < totalImages; ++i) {
-                removeView(images[i]);
+        if (keys == null) return;
+        if (mKeyImageViews == null || mKeyImageViews.length != keys.length) {
+            if (mKeyImageViews != null) {
+                for (ImageView image : mKeyImageViews) {
+                    if (image != null) {
+                        image.animate().cancel();
+                        removeView(image);
+                    }
+                }
             }
-
-            mKeyImageViews = null;
+            mKeyImageViews = new ImageView[keys.length];
+            mRenderStamps = new RenderStamp[keys.length];
+            mCurrentFocusView = null;
+            mFocusIndex = -1;
         }
-
-        int totalKeys = keys.length;
-        for (int i = 0; i < totalKeys; ++i) {
-            if (mKeyImageViews == null) {
-                mKeyImageViews = new ImageView[totalKeys];
-            } else if (mKeyImageViews[i] != null) {
-                removeView(mKeyImageViews[i]);
-            }
-
+        for (int i = 0; i < keys.length; i++) {
             mKeyImageViews[i] = createKeyImageView(i);
         }
-
     }
 
-    private void removeMessages() {
-        // TODO: not implemented
-        Log.w(TAG, "method 'removeMessages()' not implemented");
+    private static final class RenderStamp {
+        final String label;
+        final Drawable icon, caps;
+        final int width, height, color, textSize, modeSize, shift;
+        final boolean enlarged;
+        RenderStamp(String label, Drawable icon, int width, int height, int color,
+                    int textSize, int modeSize, int shift, boolean enlarged, Drawable caps) {
+            this.label = label;
+            this.icon = icon;
+            this.width = width;
+            this.height = height;
+            this.color = color;
+            this.textSize = textSize;
+            this.modeSize = modeSize;
+            this.shift = shift;
+            this.enlarged = enlarged;
+            this.caps = shift == SHIFT_LOCKED ? caps : null;
+        }
+        boolean matches(RenderStamp other) {
+            return android.text.TextUtils.equals(label, other.label) && icon == other.icon
+                    && caps == other.caps && width == other.width && height == other.height
+                    && color == other.color && textSize == other.textSize && modeSize == other.modeSize
+                    && shift == other.shift && enlarged == other.enlarged;
+        }
     }
 
     /**
@@ -341,7 +370,7 @@ public class LeanbackKeyboardView extends FrameLayout {
     }
 
     public Key getKey(int index) {
-        return mKeys != null && mKeys.length != 0 && index >= 0 && index <= mKeys.length ? mKeys[index].key : null;
+        return mKeys != null && mKeys.length != 0 && index >= 0 && index < mKeys.length ? mKeys[index].key : null;
     }
 
     public Keyboard getKeyboard() {
@@ -428,10 +457,11 @@ public class LeanbackKeyboardView extends FrameLayout {
 
     public void invalidateKey(int keyIndex) {
         if (mKeys != null && keyIndex >= 0 && keyIndex < mKeys.length) {
-            if (mKeyImageViews[keyIndex] != null) {
-                removeView(mKeyImageViews[keyIndex]);
+            if (mKeyImageViews == null || mRenderStamps == null) {
+                invalidateAllKeys();
+                return;
             }
-
+            mRenderStamps[keyIndex] = null;
             mKeyImageViews[keyIndex] = createKeyImageView(keyIndex);
         }
     }
@@ -585,12 +615,15 @@ public class LeanbackKeyboardView extends FrameLayout {
     }
 
     public void setKeyboard(Keyboard keyboard) {
-        removeMessages();
+        if (keyboard == null) return;
+        if (mKeyboard == keyboard && mKeys != null && getChildCount() == mKeys.length) {
+            dismissMiniKeyboard();
+            return;
+        }
+        mMiniKeyboardOnScreen = false;
         mKeyboard = keyboard;
         setKeys(mKeyboard.getKeys());
-        int state = mShiftState;
-        mShiftState = -1;
-        setShiftState(state);
+        mKeyboard.setShifted(mShiftState != SHIFT_OFF);
         requestLayout();
         invalidateAllKeys();
     }
@@ -615,7 +648,7 @@ public class LeanbackKeyboardView extends FrameLayout {
             }
 
             mShiftState = state;
-            invalidateAllKeys();
+            if (mKeys != null) invalidateAllKeys();
         }
     }
 
@@ -630,10 +663,16 @@ public class LeanbackKeyboardView extends FrameLayout {
     }
 
     public void setCapsLockDrawable(Drawable drawable) {
-        mCustomCapsLockDrawable = drawable;
+        if (mCustomCapsLockDrawable != drawable) {
+            mCustomCapsLockDrawable = drawable;
+            if (mShiftState == SHIFT_LOCKED && mKeys != null) invalidateAllKeys();
+        }
     }
 
     public void setKeyTextColor(int color) {
-        mKeyTextColor = color;
+        if (mKeyTextColor != color) {
+            mKeyTextColor = color;
+            if (mKeys != null) invalidateAllKeys();
+        }
     }
 }
