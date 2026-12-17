@@ -35,8 +35,8 @@ jobs:
           sdkmanager --version
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
-      - name: Compile baseline APK
-        run: bash ./gradlew --no-daemon --stacktrace :leankeykeyboard:assembleOriginDebug
+      - name: Compile optimized release APK
+        run: bash ./gradlew --no-daemon --stacktrace :leankeykeyboard:assembleOriginRelease
       - name: Sign APK with persistent key
         shell: bash
         env:
@@ -53,7 +53,7 @@ jobs:
           echo "::add-mask::$key_b64"
           printf '%s' "$key_b64" | base64 --decode > "$keydir/signing.p12"
           unset SIGNING key_b64
-          apk=$(find leankeykeyboard/build/outputs/apk/origin/debug -name '*.apk' -print -quit)
+          apk=$(find leankeykeyboard/build/outputs/apk/origin/release -name '*.apk' -print -quit)
           test -n "$apk"
           mkdir -p dist
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$keydir/signing.p12" --ks-type PKCS12 --ks-key-alias m-leankeyboard --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD --out dist/M-LeanKeyboard.apk "$apk"
@@ -65,6 +65,7 @@ jobs:
           apk=dist/M-LeanKeyboard.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | tee /tmp/apk-badging.txt
           grep -F "package: name='com.worphworph.mleankeyboard'" /tmp/apk-badging.txt
+          if grep -q "^application-debuggable" /tmp/apk-badging.txt; then exit 1; fi
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/apk-cert.txt
           grep -Fx 'Signer #1 certificate SHA-256 digest: 816d1521e95747184c0fe86373a636983e5649c82c3ca28e2827cddf3d7a68a5' /tmp/apk-cert.txt
           sha256sum "$apk" > dist/SHA256SUMS.txt
