@@ -1,0 +1,149 @@
+package com.liskovsoft.leankeyboard.ime;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import androidx.core.content.ContextCompat;
+import com.liskovsoft.leankeykeyboard.R;
+import java.util.List;
+
+/** Modal local history overlay. DPAD events are routed by the keyboard controller. */
+final class ClipboardPanel extends LinearLayout {
+    private static final int VISIBLE_ROWS = 3;
+    private final ClipboardHistory history;
+    private final LeanbackImeService service;
+    private final Runnable close;
+    private int selected;
+    private int action;
+    private boolean confirmClear;
+
+    ClipboardPanel(LeanbackImeService service, ClipboardHistory history, Runnable close) {
+        super(service);
+        this.service = service;
+        this.history = history;
+        this.close = close;
+        setOrientation(VERTICAL);
+        setGravity(Gravity.CENTER);
+        setPadding(dp(22), dp(4), dp(22), dp(4));
+        setBackgroundColor(ContextCompat.getColor(service, R.color.keyboard_background));
+        setClickable(true);
+        render();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private TextView text(CharSequence label, float size, boolean focused) {
+        TextView view = new TextView(getContext());
+        view.setText(label);
+        view.setTextSize(size);
+        view.setTextColor(ContextCompat.getColor(getContext(), R.color.key_text_default));
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setSingleLine(true);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        view.setPadding(dp(10), 0, dp(10), 0);
+        if (focused) {
+            view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.ime_selector_focus_color));
+        }
+        return view;
+    }
+
+    private void row(CharSequence value, boolean focused) {
+        addView(text(value, 15, focused), new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+    }
+
+    private void render() {
+        removeAllViews();
+        List<ClipboardHistory.Entry> entries = history.snapshot();
+        selected = Math.max(0, Math.min(selected, entries.size() - 1));
+        TextView title = text(getResources().getString(R.string.clipboard_title) + "  •  " + entries.size(), 17, false);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
+        addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+        if (confirmClear) {
+            row(getResources().getString(R.string.clipboard_confirm_clear), false);
+            row(getResources().getString(action == 0 ? R.string.clipboard_cancel : R.string.clipboard_clear_all), true);
+            row("←   →     OK", false);
+            return;
+        }
+        if (entries.isEmpty()) {
+            row(getResources().getString(R.string.clipboard_empty), false);
+            row("", false);
+            row("", false);
+            action = 5;
+        } else {
+            int start = Math.max(0, Math.min(selected - 1, entries.size() - VISIBLE_ROWS));
+            for (int i = 0; i < VISIBLE_ROWS; i++) {
+                int index = start + i;
+                if (index < entries.size()) {
+                    ClipboardHistory.Entry entry = entries.get(index);
+                    String preview = entry.text.replace('\r', ' ').replace('\n', ' ');
+                    row((entry.pinned ? "★  " : "") + (index + 1) + ".  " + preview, index == selected);
+                } else row("", false);
+            }
+        }
+        int[] labels = {R.string.clipboard_paste,
+                !entries.isEmpty() && entries.get(selected).pinned ? R.string.clipboard_unpin : R.string.clipboard_pin,
+                R.string.clipboard_delete, R.string.clipboard_clear_unpinned,
+                R.string.clipboard_clear_all, R.string.clipboard_close};
+        TextView footer = text("‹   " + getResources().getString(labels[action]) + "   ›     OK", 15, true);
+        footer.setGravity(Gravity.CENTER);
+        addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+    }
+
+    boolean onRemoteKeyUp(int code) {
+        if (!service.isClipboardHistoryAllowed()) {
+            close.run();
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+            if (confirmClear) {
+                confirmClear = false;
+                action = 4;
+                render();
+            } else close.run();
+            return true;
+        }
+        boolean enter = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
+        if (confirmClear) {
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) action = 1 - action;
+            else if (enter) {
+                if (action == 1) history.clear(true);
+                confirmClear = false;
+                action = 0;
+            }
+            render();
+            return true;
+        }
+        List<ClipboardHistory.Entry> entries = history.snapshot();
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP: selected--; action = 0; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: selected++; action = 0; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: action = (action + 5) % 6; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: action = (action + 1) % 6; break;
+            default:
+                if (!enter) return true;
+                if (action == 5 || entries.isEmpty()) {
+                    close.run();
+                    return true;
+                }
+                ClipboardHistory.Entry entry = entries.get(Math.max(0, Math.min(selected, entries.size() - 1)));
+                if (action == 0) {
+                    close.run();
+                    service.pasteHistoryText(entry.text);
+                    return true;
+                } else if (action == 1) history.togglePin(entry.text);
+                else if (action == 2) history.remove(entry.text);
+                else if (action == 3) { history.clear(false); action = 0; }
+                else if (action == 4) { confirmClear = true; action = 0; }
+        }
+        render();
+        return true;
+    }
+}
