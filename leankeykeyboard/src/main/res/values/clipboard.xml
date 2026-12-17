@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clipboard_copy">Copy</string>
+    <string name="clipboard_title">Clipboard</string>
+    <string name="clipboard_empty">Clipboard is empty</string>
+    <string name="clipboard_paste">Paste</string>
+    <string name="clipboard_pin">Pin</string>
+    <string name="clipboard_unpin">Unpin</string>
+    <string name="clipboard_delete">Delete</string>
+    <string name="clipboard_clear_unpinned">Clear unpinned</string>
+    <string name="clipboard_clear_all">Clear all</string>
+    <string name="clipboard_close">Close</string>
+    <string name="clipboard_copied">Copied</string>
+    <string name="clipboard_no_selection">No text selected</string>
+    <string name="clipboard_unavailable">Clipboard history is unavailable in this field</string>
+    <string name="clipboard_confirm_clear">Clear all clipboard entries?</string>
+    <string name="clipboard_cancel">Cancel</string>
+</resources>
