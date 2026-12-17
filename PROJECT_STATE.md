@@ -52,3 +52,7 @@ Dwukierunkowo tylko po świadomym żądaniu, bez keyloggera, bez automatycznego 
 - Użytkownik zakończył krok konfiguracji sekretu (nie można odczytać jego wartości; weryfikacja nastąpi w CI).
 - Commit 6a80cbd81bccd604c7df2377c4eb00eb77895c7d ponownie włącza trigger dla zmian workflow oraz anuluje zastąpione kompilacje. Oczekiwany build ze stałym podpisem; na tym etapie nie potwierdzono wyniku ani dostarczenia APK.
 - Następny krok: sprawdzić run dla powyższego SHA (event push), potwierdzić wszystkie kroki, w tym odcisk certyfikatu, i dostarczyć APK na Shield. Nie modyfikować funkcji przed testem bazowym.
+
+## Checkpoint — podpisana baza gotowa
+- Build #3 (50162045969), commit 6a80cbd81bccd604c7df2377c4eb00eb77895c7d: SUKCES wszystkich kroków, w tym trwały podpis oraz weryfikacja przypiętego certyfikatu i pakietu. Artefakt 17166571059, M-LeanKeyboard-APK, ZIP 4437740 B.
+- Następny krok: dostarczyć podpisany APK na Shield i wykonać test bazowy. Instalacja i działanie na urządzeniu nadal niepotwierdzone.
