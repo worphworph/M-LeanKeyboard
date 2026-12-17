@@ -47,3 +47,8 @@ Dwukierunkowo tylko po świadomym żądaniu, bez keyloggera, bez automatycznego 
 - Workflow podpisuje APK osobnym krokiem, weryfikuje pakiet i dokładny odcisk, nie publikuje klucza i usuwa tymczasowy plik. Brak sekretu zatrzymuje zadanie przed kompilacją. Same zmiany workflow nie wyzwalają już automatycznego buildu; zmiany źródeł nadal tak.
 - **Bloker:** narzędzie GitHub nie pozwala zapisać sekretów; właściciel musi dodać wartość z prywatnie przekazanego pliku do https://github.com/worphworph/M-LeanKeyboard/settings/secrets/actions/new i zachować jego bezpieczną kopię. Nie wpisywać wartości do czatu, publicznego repo ani logów. Repo pozostaje publiczne zgodnie z decyzją właściciela.
 - Po potwierdzeniu sekretu: wyzwolić build, zweryfikować certyfikat, przekazać podpisane APK i sprawdzić działanie bazowe na Shieldzie. Nowe podpisywanie nie zostało jeszcze przetestowane w CI. Nie rozpoczynać zmian serwera.
+
+## Checkpoint — pierwsza kompilacja ze stałym podpisem
+- Użytkownik zakończył krok konfiguracji sekretu (nie można odczytać jego wartości; weryfikacja nastąpi w CI).
+- Commit 6a80cbd81bccd604c7df2377c4eb00eb77895c7d ponownie włącza trigger dla zmian workflow oraz anuluje zastąpione kompilacje. Oczekiwany build ze stałym podpisem; na tym etapie nie potwierdzono wyniku ani dostarczenia APK.
+- Następny krok: sprawdzić run dla powyższego SHA (event push), potwierdzić wszystkie kroki, w tym odcisk certyfikatu, i dostarczyć APK na Shield. Nie modyfikować funkcji przed testem bazowym.
