@@ -75,7 +75,6 @@ public class LeanbackImeService extends KeyMapperImeService {
 
         Log.d(TAG, "onCreate");
 
-        mClipboardHistory = new ClipboardHistory(this);
         initSettings();
     }
 
@@ -140,7 +139,7 @@ public class LeanbackImeService extends KeyMapperImeService {
             if (manager == null || selection == null || selection.length() == 0) return false;
             String text = selection.toString();
             manager.setPrimaryClip(ClipData.newPlainText("", text));
-            if (mClipboardHistory != null) mClipboardHistory.record(text);
+            clipboardHistory().record(text);
             return true;
         } catch (RuntimeException ignored) {
             return false;
@@ -156,8 +155,8 @@ public class LeanbackImeService extends KeyMapperImeService {
             CharSequence value = clip.getItemAt(0).getText();
             if (value == null || value.length() == 0) return;
             String text = value.toString();
-            if (isClipboardHistoryAllowed() && !isSensitiveClip(clip.getDescription()) && mClipboardHistory != null) {
-                mClipboardHistory.record(text);
+            if (isClipboardHistoryAllowed() && !isSensitiveClip(clip.getDescription())) {
+                clipboardHistory().record(text);
             }
             listener.onEntry(InputListener.ENTRY_TYPE_STRING, LeanbackKeyboardView.NOT_A_KEY, text);
         } catch (RuntimeException ignored) {
@@ -173,7 +172,7 @@ public class LeanbackImeService extends KeyMapperImeService {
             if (connection.commitText(text, 1)) {
                 mEnterSpaceBeforeCommitting = false;
                 clearSuggestionsDelayed();
-                if (mClipboardHistory != null) mClipboardHistory.record(text);
+                clipboardHistory().record(text);
             }
         } catch (RuntimeException ignored) {
             // Editor no longer available.
@@ -202,6 +201,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     ClipboardHistory clipboardHistory() {
+        if (mClipboardHistory == null) mClipboardHistory = new ClipboardHistory(this);
         return mClipboardHistory;
     }
 
@@ -393,8 +393,9 @@ public class LeanbackImeService extends KeyMapperImeService {
         sendBroadcast(new Intent(IME_CLOSE));
         mSuggestionsFactory.clearSuggestions();
 
-        // NOTE: Trying to fix kbd without UI bug (telegram)
-        reInitKeyboard();
+        // Retain the prepared layout; reset transient state without reparsing XML.
+        mHandler.removeMessages(MSG_SUGGESTIONS_CLEAR);
+        mKeyboardController.prepareForHide();
     }
 
     @SuppressLint("NewApi")
@@ -412,10 +413,16 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onInitializeInterface() {
+        long started = android.os.SystemClock.elapsedRealtimeNanos();
+        if (mKeyboardController != null) {
+            mKeyboardController.closeDictation();
+            mKeyboardController.closeClipboardPanel();
+        }
         mKeyboardController = new LeanbackKeyboardController(this, mInputListener);
         mKeyboardController.setHideWhenPhysicalKeyboardUsed(!mForceShowKbd);
         mEnterSpaceBeforeCommitting = false;
         mSuggestionsFactory = new LeanbackSuggestionsFactory(this, MAX_SUGGESTIONS);
+        logPerformance("initialize", started);
     }
 
     @Override
@@ -489,6 +496,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
+        long started = android.os.SystemClock.elapsedRealtimeNanos();
         super.onStartInputView(info, restarting);
 
         mKeyboardController.onStartInputView();
@@ -506,6 +514,31 @@ public class LeanbackImeService extends KeyMapperImeService {
             //    connection.commitText(text, 1);
             //}
         }
+        logPerformance("show_prepare", started);
+        final long generation = mEditorGeneration;
+        final View view = mInputView;
+        if (view != null) {
+            final android.view.ViewTreeObserver observer = view.getViewTreeObserver();
+            if (observer.isAlive()) observer.addOnDrawListener(new android.view.ViewTreeObserver.OnDrawListener() {
+                private boolean reported;
+                @Override public void onDraw() {
+                    if (reported) return;
+                    reported = true;
+                    if (generation == mEditorGeneration && isInputViewShown()) logPerformance("show_first_draw", started);
+                    view.post(() -> {
+                        android.view.ViewTreeObserver current = view.getViewTreeObserver();
+                        if (observer.isAlive()) observer.removeOnDrawListener(this);
+                        else if (current.isAlive()) current.removeOnDrawListener(this);
+                    });
+                }
+            });
+        }
+    }
+
+    private void logPerformance(String stage, long started) {
+        Runtime runtime = Runtime.getRuntime();
+        Log.i("MLeanPerf", stage + " elapsed_us=" + ((android.os.SystemClock.elapsedRealtimeNanos() - started) / 1000)
+                + " java_heap_kib=" + ((runtime.totalMemory() - runtime.freeMemory()) / 1024));
     }
 
     @Override
