@@ -52,7 +52,6 @@ public class LeanbackKeyboardContainer {
     private static final boolean DEBUG = false;
     public static final double DIRECTION_STEP_MULTIPLIER = 1.25D;
     private static final String IME_PRIVATE_OPTIONS_ESCAPE_NORTH = "EscapeNorth=1";
-    private static final String IME_PRIVATE_OPTIONS_VOICE_DISMISS = "VoiceDismiss=1";
     private static final long MOVEMENT_ANIMATION_DURATION = 150L;
     private static final int MSG_START_INPUT_VIEW = 0;
     protected static final float PHYSICAL_HEIGHT_CM = 5.0F;
@@ -122,7 +121,6 @@ public class LeanbackKeyboardContainer {
     private int mTouchState = TOUCH_STATE_NO_TOUCH;
     private RecognizerView mVoiceButtonView;
     private boolean mVoiceEnabled;
-    private boolean mVoiceKeyDismissesEnabled;
     private VoiceListener mVoiceListener;
     private Float mX;
     private Float mY;
@@ -285,7 +283,6 @@ public class LeanbackKeyboardContainer {
         mAutoEnterSpaceEnabled = false;
         mVoiceEnabled = true;
         mEscapeNorthEnabled = false;
-        mVoiceKeyDismissesEnabled = false;
 
         switch (LeanbackUtils.getInputTypeClass(info)) {
             case InputType.TYPE_CLASS_TEXT:
@@ -351,10 +348,6 @@ public class LeanbackKeyboardContainer {
         if (info.privateImeOptions != null) {
             if (info.privateImeOptions.contains(IME_PRIVATE_OPTIONS_ESCAPE_NORTH)) {
                 mEscapeNorthEnabled = true;
-            }
-
-            if (info.privateImeOptions.contains(IME_PRIVATE_OPTIONS_VOICE_DISMISS)) {
-                mVoiceKeyDismissesEnabled = true;
             }
         }
 
