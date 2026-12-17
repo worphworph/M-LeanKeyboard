@@ -64,7 +64,7 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (path === "/health" && request.method === "GET") {
-      return response(200, { service: "m-voice-server", version: "0.1.0", model: MODEL });
+      return response(200, { service: "m-voice-server", version: "0.1.1", model: MODEL });
     }
     if (path !== "/v1/transcribe") return response(404, { error: "not_found" });
     if (request.method !== "POST") return response(405, { error: "method_not_allowed" });
@@ -91,12 +91,17 @@ export default {
       if (typeof result?.text !== "string") return response(502, { error: "invalid_model_response", segment_id: id });
       return response(200, { segment_id: id, text: result.text.trim(), audio_seconds: seconds, elapsed_ms: Date.now() - started });
     } catch (err) {
-      // Never expose provider response details or log submitted audio/transcripts.
+      // Return only recognized numeric provider codes, not arbitrary exception text.
       const message = String(err?.message || "");
-      if (/quota|neuron|rate.limit|429|exceed.*limit/i.test(message)) {
-        return response(429, { error: "provider_limit", segment_id: id });
-      }
-      return response(503, { error: "transcription_unavailable", segment_id: id });
+      const known = new Set([3003,3006,3007,3008,3023,3036,3040,3041,3042,5004,5005,5007,5016,5018,5019,5028,5035]);
+      const candidates = [Number(err?.code), ...Array.from(message.matchAll(/\b\d{4}\b/g), m => Number(m[0]))];
+      const code = candidates.find(n => known.has(n)) || null;
+      const common = { segment_id: id, provider_code: code, elapsed_ms: Date.now() - started };
+      if (code === 3036 || /quota|neuron/i.test(message)) return response(429, { error: "provider_limit", ...common });
+      if (code === 3040 || /rate.limit|capacity|429/i.test(message)) return response(503, { error: "provider_busy", ...common });
+      if ([3023,3041,5016,5018,5035].includes(code)) return response(403, { error: "provider_access_denied", ...common });
+      if ([3003,3006,5004,5005,5007,3042,5019,5028].includes(code)) return response(502, { error: "provider_request_rejected", ...common });
+      return response(503, { error: "transcription_unavailable", ...common });
     }
   }
 };
