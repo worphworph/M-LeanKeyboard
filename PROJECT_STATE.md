@@ -62,3 +62,7 @@ Dwukierunkowo tylko po świadomym żądaniu, bez keyloggera, bez automatycznego 
 - Audyt wykazał brak Polski w additional_languages oraz brak qwerty_pl.xml w upstream. Układ angielski zawierał polskie znaki w wielojęzycznych popupach.
 - Gałąź feature/polish-layout: osobny Polski (QWERTY programisty), niezmieniona geometria klawiszy, dedykowane popupy dla a/c/e/l/n/o/s/z, w tym wszystkie 9 znaków małych i wielkich (ą ć ę ł ń ó ś ź ż). Bez nowych zależności. Wersja 6.1.35-m2 / 206, ten sam identyfikator pakietu i podpis. Nie zmieniono dyktowania ani schowka.
 - Do zweryfikowania: build m2, rejestracja Polski na liście, nawigacja pilotem, długie OK i wybór małych/wielkich polskich znaków, zachowanie pozostałych układów. Przed wydaniem sprawdzić wynik CI i podpis.
+
+## Checkpoint — kompilacje tylko na żądanie
+- Użytkownik chce grupować zmiany i nie kompilować przy każdym commicie. Commit 8b5e896dc78f71d963c01d6237b13ce64a92d1dc usuwa trigger push z głównego workflow APK. Ręczna kompilacja przez workflow_dispatch; jeśli brak narzędzia dispatch, właściciel może kliknąć Run workflow w GitHub Actions. Weryfikacja podpisu pozostaje bez zmian.
+- Następny etap: audyt i implementacja lokalnego kopiowania, wklejania i historii schowka z obsługą pilota. Następnie ulepszone dyktowanie PL/EN. Dopiero po zakończeniu większego etapu kontrolowana kompilacja. Nie rozpoczynać Cloudflare ani integracji GPT przed przetestowaniem lokalnych funkcji.
