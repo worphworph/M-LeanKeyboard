@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dictation_title">Dyktowanie</string>
+    <string name="dictation_ready">Gotowe</string>
+    <string name="dictation_recording">Słucham…</string>
+    <string name="dictation_finishing">Kończenie…</string>
+    <string name="dictation_paused">Pauza</string>
+    <string name="dictation_error">Błąd rozpoznawania</string>
+    <string name="dictation_start">Start / wznów</string>
+    <string name="dictation_pause">Pauza</string>
+    <string name="dictation_insert">Wstaw</string>
+    <string name="dictation_language">Język</string>
+    <string name="dictation_cancel">Anuluj</string>
+    <string name="dictation_hint">Mów, a następnie wstaw tekst</string>
+    <string name="dictation_partial">Zachowano wynik częściowy; sprawdź przed wstawieniem</string>
+    <string name="dictation_unavailable">Dyktowanie niedostępne w tym polu</string>
+    <string name="dictation_permission">Wymagany dostęp do mikrofonu</string>
+</resources>
