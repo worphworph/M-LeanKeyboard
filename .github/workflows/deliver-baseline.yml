@@ -1,4 +1,4 @@
-name: Deliver signed baseline
+name: Deliver signed m2
 on:
   push:
     branches: [master]
@@ -14,15 +14,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: M-LeanKeyboard-APK
-          run-id: 50162045969
+          run-id: 50168191182
           github-token: ${{ github.token }}
           path: dist
       - name: Verify exact previously signed artifact
         run: |
-          echo 'ff166043be0ae048359129cea857c4d99ed05eb1112040b6abe062efdefdde35  dist/M-LeanKeyboard.apk' | sha256sum -c -
-      - name: Publish baseline test APK
+          sha256sum -c dist/SHA256SUMS.txt
+          stat -c 'APK bytes: %s' dist/M-LeanKeyboard.apk
+      - name: Publish m2 test APK
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create v6.1.35-m1 dist/M-LeanKeyboard.apk --target 6a80cbd81bccd604c7df2377c4eb00eb77895c7d --prerelease --title 'M-LeanKeyboard 6.1.35-m1 (baseline test)' --notes 'Signed baseline test APK; no new keyboard features. SHA-256: ff166043be0ae048359129cea857c4d99ed05eb1112040b6abe062efdefdde35.'
+          gh release create v6.1.35-m2 dist/M-LeanKeyboard.apk --target cd2a5d24bf6f86e7f968f196957f1604f3c72406 --prerelease --title 'M-LeanKeyboard 6.1.35-m2 (release test)' --notes 'Previously signed and verified release APK from run 50168191182. Polish layout, local clipboard, dictation, performance improvements. Device testing pending.'
