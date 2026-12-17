@@ -4,8 +4,6 @@ import android.animation.Animator;
 import android.animation.Animator.AnimatorListener;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
@@ -1250,18 +1248,7 @@ public class LeanbackKeyboardContainer {
     }
 
     public void onClipboardClick(InputListener listener) {
-        ClipboardManager clipBoard = (ClipboardManager) mContext.getSystemService(Context.CLIPBOARD_SERVICE);
-
-        if (clipBoard != null) {
-            ClipData clipData = clipBoard.getPrimaryClip();
-            if (clipData != null) {
-                ClipData.Item item = clipData.getItemAt(0);
-                String text = item.getText().toString();
-                if (listener != null) {
-                    listener.onEntry(InputListener.ENTRY_TYPE_STRING, LeanbackKeyboardView.NOT_A_KEY, text);
-                }
-            }
-        }
+        mContext.pasteClipboard(listener);
     }
 
     public interface DismissListener {
