@@ -16,6 +16,12 @@ import android.view.View;
 import android.view.inputmethod.CompletionInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.os.Build;
+import android.text.InputType;
 import androidx.core.text.BidiFormatter;
 import com.liskovsoft.leankeyboard.ime.LeanbackKeyboardController.InputListener;
 import com.liskovsoft.leankeyboard.utils.LeanKeyPreferences;
@@ -37,6 +43,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     private LeanbackSuggestionsFactory mSuggestionsFactory;
     public static final String COMMAND_RESTART = "restart";
     private boolean mForceShowKbd;
+    private ClipboardHistory mClipboardHistory;
 
     @SuppressLint("HandlerLeak")
     private final Handler mHandler = new Handler() {
@@ -67,6 +74,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
         Log.d(TAG, "onCreate");
 
+        mClipboardHistory = new ClipboardHistory(this);
         initSettings();
     }
 
@@ -96,6 +104,68 @@ public class LeanbackImeService extends KeyMapperImeService {
             mHandler.sendEmptyMessageDelayed(MSG_SUGGESTIONS_CLEAR, SUGGESTIONS_CLEAR_DELAY);
         }
 
+    }
+
+    boolean isClipboardHistoryAllowed() {
+        EditorInfo info = getCurrentInputEditorInfo();
+        if (info == null || getCurrentInputConnection() == null) return false;
+        int type = info.inputType;
+        int cls = type & InputType.TYPE_MASK_CLASS;
+        int variation = type & InputType.TYPE_MASK_VARIATION;
+        if (cls == InputType.TYPE_NULL || (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return false;
+        if (cls == InputType.TYPE_CLASS_TEXT) {
+            return variation != InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    && variation != InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    && variation != InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
+        }
+        return cls != InputType.TYPE_CLASS_NUMBER || variation != InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+    }
+
+    private ClipboardManager clipboardManager() {
+        return (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+    }
+
+    private boolean isSensitiveClip(ClipDescription description) {
+        return Build.VERSION.SDK_INT >= 24 && description != null && description.getExtras() != null
+                && description.getExtras().getBoolean("android.content.extra.IS_SENSITIVE", false);
+    }
+
+    boolean copySelectedText() {
+        if (!isClipboardHistoryAllowed()) return false;
+        try {
+            InputConnection connection = getCurrentInputConnection();
+            CharSequence selection = connection == null ? null : connection.getSelectedText(0);
+            ClipboardManager manager = clipboardManager();
+            if (manager == null || selection == null || selection.length() == 0) return false;
+            String text = selection.toString();
+            manager.setPrimaryClip(ClipData.newPlainText("", text));
+            if (mClipboardHistory != null) mClipboardHistory.record(text);
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    void pasteClipboard(InputListener listener) {
+        ClipboardManager manager = clipboardManager();
+        if (manager == null || listener == null || getCurrentInputConnection() == null) return;
+        try {
+            ClipData clip = manager.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return;
+            CharSequence value = clip.getItemAt(0).getText();
+            if (value == null || value.length() == 0) return;
+            String text = value.toString();
+            if (isClipboardHistoryAllowed() && !isSensitiveClip(clip.getDescription()) && mClipboardHistory != null) {
+                mClipboardHistory.record(text);
+            }
+            listener.onEntry(InputListener.ENTRY_TYPE_STRING, LeanbackKeyboardView.NOT_A_KEY, text);
+        } catch (RuntimeException ignored) {
+            // Clipboard unavailable or editor no longer active.
+        }
+    }
+
+    ClipboardHistory clipboardHistory() {
+        return mClipboardHistory;
     }
 
     private void handleTextEntry(final int type, final int keyCode, final CharSequence text) {
