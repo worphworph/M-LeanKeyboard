@@ -400,7 +400,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         //keyCode = mapEscToBack(keyCode);
 
         // Hide keyboard on ESC key: https://github.com/yuliskov/SmartYouTubeTV/issues/142
-        if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE && !mKeyboardController.isClipboardPanelOpen()) {
             hideIme();
             return true;
         }
