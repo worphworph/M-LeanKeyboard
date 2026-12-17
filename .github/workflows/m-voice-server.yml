@@ -1,0 +1,94 @@
+name: M-Voice Server
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/m-voice-server.yml', 'voice-server/**']
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Deploy independent M-Voice Server (Workers Free verified; no paid billing)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: m-voice-server
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test voice-server/test/*.test.mjs
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy == true
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Deploy independent Worker with secret
+        working-directory: voice-server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          M_VOICE_TOKEN: ${{ secrets.M_VOICE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test "${#M_VOICE_TOKEN}" -ge 32
+          umask 077
+          file=$(mktemp)
+          trap 'rm -f "$file"' EXIT
+          node -e 'process.stdout.write(JSON.stringify({M_VOICE_TOKEN:process.env.M_VOICE_TOKEN}))' > "$file"
+          npx --yes wrangler@4 deploy --secrets-file "$file" | tee /tmp/m-voice-deploy.txt
+          url=$(grep -Eo 'https://m-voice-server\.[A-Za-z0-9.-]+\.workers\.dev' /tmp/m-voice-deploy.txt | head -n1)
+          test -n "$url"
+          curl --fail --silent --show-error "$url/health"
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$url/v1/transcribe")
+          test "$code" = 401
+          echo "VOICE_SERVER_URL=$url" >> "$GITHUB_ENV"
+      - name: Prepare synthetic PL and EN audio
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng
+          command -v ffmpeg
+          espeak-ng -v pl -s 145 -w /tmp/pl.wav "To jest test rozpoznawania mowy. Klawiatura powinna zapisać polskie znaki. W Glasgow dzisiaj jest chłodno."
+          espeak-ng -v en-gb -s 145 -w /tmp/en.wav "This is a speech recognition test. Please open the browser and check the subtitles."
+          for lang in pl en; do
+            ffmpeg -hide_banner -loglevel error -y -i "/tmp/$lang.wav" -ar 16000 -ac 1 -f s16le "/tmp/$lang.pcm"
+          done
+          python3 - <<'PY'
+          import wave
+          from pathlib import Path
+          pl=Path('/tmp/pl.pcm').read_bytes()
+          en=Path('/tmp/en.pcm').read_bytes()
+          for lang, data in [('pl',pl),('en',en),('mixed',pl+b'\0'*16000+en)]:
+              assert 0 < len(data) <= 960000
+              with wave.open('/tmp/test-'+lang+'.wav','wb') as w:
+                  w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(data)
+          PY
+      - name: Run real model smoke tests
+        env:
+          M_VOICE_TOKEN: ${{ secrets.M_VOICE_TOKEN }}
+        run: |
+          set -euo pipefail
+          for lang in pl en mixed; do
+            echo "Synthetic sample: $lang"
+            curl --fail-with-body --silent --show-error --max-time 90 \
+              -H "Authorization: Bearer $M_VOICE_TOKEN" \
+              -H "Content-Type: audio/wav" -H "X-Segment-ID: smoke-$lang" \
+              --data-binary "@/tmp/test-$lang.wav" \
+              -w '\nTotal: %{time_total}s\n' "$VOICE_SERVER_URL/v1/transcribe"
+          done
