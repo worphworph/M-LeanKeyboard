@@ -56,3 +56,9 @@ Dwukierunkowo tylko po świadomym żądaniu, bez keyloggera, bez automatycznego 
 ## Checkpoint — podpisana baza gotowa
 - Build #3 (50162045969), commit 6a80cbd81bccd604c7df2377c4eb00eb77895c7d: SUKCES wszystkich kroków, w tym trwały podpis oraz weryfikacja przypiętego certyfikatu i pakietu. Artefakt 17166571059, M-LeanKeyboard-APK, ZIP 4437740 B.
 - Następny krok: dostarczyć podpisany APK na Shield i wykonać test bazowy. Instalacja i działanie na urządzeniu nadal niepotwierdzone.
+
+## Checkpoint — polski układ klawiatury
+- Bazowy APK m1: dostarczony na Shield, pobrano wszystkie 5 525 210 B (download ID 48). Użytkownik zgłosił brak polskiego układu w ustawieniach; dalszy test bazowy niepotwierdzony.
+- Audyt wykazał brak Polski w additional_languages oraz brak qwerty_pl.xml w upstream. Układ angielski zawierał polskie znaki w wielojęzycznych popupach.
+- Gałąź feature/polish-layout: osobny Polski (QWERTY programisty), niezmieniona geometria klawiszy, dedykowane popupy dla a/c/e/l/n/o/s/z, w tym wszystkie 9 znaków małych i wielkich (ą ć ę ł ń ó ś ź ż). Bez nowych zależności. Wersja 6.1.35-m2 / 206, ten sam identyfikator pakietu i podpis. Nie zmieniono dyktowania ani schowka.
+- Do zweryfikowania: build m2, rejestracja Polski na liście, nawigacja pilotem, długie OK i wybór małych/wielkich polskich znaków, zachowanie pozostałych układów. Przed wydaniem sprawdzić wynik CI i podpis.
