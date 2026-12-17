@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dictation_title">Dictation</string>
+    <string name="dictation_ready">Ready</string>
+    <string name="dictation_recording">Listening…</string>
+    <string name="dictation_finishing">Finishing…</string>
+    <string name="dictation_paused">Paused</string>
+    <string name="dictation_error">Recognition error</string>
+    <string name="dictation_start">Start / resume</string>
+    <string name="dictation_pause">Pause</string>
+    <string name="dictation_insert">Insert</string>
+    <string name="dictation_language">Language</string>
+    <string name="dictation_cancel">Cancel</string>
+    <string name="dictation_hint">Speak, then insert your draft</string>
+    <string name="dictation_partial">Partial result retained; review before inserting</string>
+    <string name="dictation_unavailable">Voice recognition unavailable in this field</string>
+    <string name="dictation_permission">Microphone permission required</string>
+</resources>
