@@ -680,6 +680,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
      */
     @Override
     public boolean onHover(View view, MotionEvent event) {
+        if (mContainer.isClipboardPanelOpen()) return true;
         boolean handled = false;
         if (event.getAction() == MotionEvent.ACTION_HOVER_MOVE) {
             PointF pos = getRelativePosition(mContainer.getView(), event);
@@ -745,6 +746,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
         } else {
             if (isEnterKey(keyCode)) {
                 if (!mKeyDownReceived || mLongPressHandled) {
+                    mKeyDownReceived = false;
                     mLongPressHandled = false;
                     return true;
                 }
@@ -757,6 +759,10 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
 
             return handleKeyUpEvent(keyCode, keyEvent.getEventTime());
         }
+    }
+
+    public boolean isClipboardPanelOpen() {
+        return mContainer != null && mContainer.isClipboardPanelOpen();
     }
 
     public void closeClipboardPanel() {
