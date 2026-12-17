@@ -395,7 +395,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
         // Retain the prepared layout; reset transient state without reparsing XML.
         mHandler.removeMessages(MSG_SUGGESTIONS_CLEAR);
-        mKeyboardController.prepareForHide();
+        if (mKeyboardController != null) mKeyboardController.prepareForHide();
     }
 
     @SuppressLint("NewApi")
@@ -413,7 +413,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onInitializeInterface() {
-        long started = android.os.SystemClock.elapsedRealtimeNanos();
+        long started = System.nanoTime();
         if (mKeyboardController != null) {
             mKeyboardController.closeDictation();
             mKeyboardController.closeClipboardPanel();
@@ -496,7 +496,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
-        long started = android.os.SystemClock.elapsedRealtimeNanos();
+        long started = System.nanoTime();
         super.onStartInputView(info, restarting);
 
         mKeyboardController.onStartInputView();
@@ -537,7 +537,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     private void logPerformance(String stage, long started) {
         Runtime runtime = Runtime.getRuntime();
-        Log.i("MLeanPerf", stage + " elapsed_us=" + ((android.os.SystemClock.elapsedRealtimeNanos() - started) / 1000)
+        Log.i("MLeanPerf", stage + " elapsed_us=" + ((System.nanoTime() - started) / 1000)
                 + " java_heap_kib=" + ((runtime.totalMemory() - runtime.freeMemory()) / 1024));
     }
 
