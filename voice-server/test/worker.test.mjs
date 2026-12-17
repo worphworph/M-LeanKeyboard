@@ -57,3 +57,10 @@ test("provider limits are recoverable, no silent fake transcript",async()=>{
   assert.equal((await worker.fetch(req(),env(()=>{throw Error("network error")}))).status,503);
   assert.equal((await worker.fetch(req(),env(()=>({wrong:"result"})))).status,502);
 });
+
+test("provider codes distinguish quota, capacity and permission without leaking details",async()=>{
+ for(const [code,status,error] of [[3036,429,"provider_limit"],[3040,503,"provider_busy"],[5035,403,"provider_access_denied"],[5004,502,"provider_request_rejected"]]){
+  const r=await worker.fetch(req(),env(()=>{throw Error("AiError: "+code+": private details")}));
+  const b=await r.json(); assert.equal(r.status,status);assert.equal(b.error,error);assert.equal(b.provider_code,code);assert.ok(!JSON.stringify(b).includes("private details"));
+ }
+});
