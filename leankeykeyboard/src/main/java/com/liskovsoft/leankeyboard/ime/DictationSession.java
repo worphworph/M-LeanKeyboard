@@ -21,6 +21,8 @@ final class DictationSession {
 
     private static final int MAX_DRAFT = 32768;
     private static final long FINAL_TIMEOUT = 4500;
+    private static final long START_TIMEOUT = 12000;
+    private static final long SEGMENT_LIMIT = 55000;
     private final Context context;
     private final Listener listener;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -89,6 +91,9 @@ final class DictationSession {
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            handler.postDelayed(() -> {
+                if (current(token) && state == State.RECORDING) fail(SpeechRecognizer.ERROR_CLIENT);
+            }, START_TIMEOUT);
             recognizer.startListening(intent);
         } catch (RuntimeException e) {
             fail(SpeechRecognizer.ERROR_CLIENT);
@@ -118,6 +123,10 @@ final class DictationSession {
         listener.changed();
         int token = generation;
         handler.removeCallbacksAndMessages(null);
+        if (recognizer == null) {
+            finishSegment(null, false);
+            return;
+        }
         handler.postDelayed(() -> {
             if (current(token) && state == target) finishSegment(null, true);
         }, FINAL_TIMEOUT);
@@ -215,8 +224,15 @@ final class DictationSession {
             ArrayList<String> values = data == null ? null : data.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
             return values == null || values.isEmpty() || values.get(0) == null ? "" : values.get(0).trim();
         }
-        @Override public void onReadyForSpeech(Bundle data) {}
-        @Override public void onBeginningOfSpeech() {}
+        private void armSegmentLimit() {
+            if (!current(token) || state != State.RECORDING) return;
+            handler.removeCallbacksAndMessages(null);
+            handler.postDelayed(() -> {
+                if (current(token) && state == State.RECORDING) requestFinal(State.PAUSING);
+            }, SEGMENT_LIMIT);
+        }
+        @Override public void onReadyForSpeech(Bundle data) { armSegmentLimit(); }
+        @Override public void onBeginningOfSpeech() { armSegmentLimit(); }
         @Override public void onBufferReceived(byte[] buffer) {}
         @Override public void onEvent(int type, Bundle data) {}
         @Override public void onRmsChanged(float rms) {
