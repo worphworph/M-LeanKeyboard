@@ -101,3 +101,7 @@ Dwukierunkowo tylko po świadomym żądaniu, bez keyloggera, bez automatycznego 
 ## Checkpoint — m2 Release zbudowana poprawnie
 - Pierwsza próba run #5: Maven Central HTTP 429 podczas lintVitalAnalyzeOriginRelease (Groovy 3.0.17, httpclient 4.5.6). Ponowiono bez zmian kodu i bez omijania lint.
 - Druga próba run 50168191182, job 154709981125: wszystkie etapy sukces, w tym R8, podpis i certyfikat. Artefakt 17168818444, ZIP 1655174 B, SHA-256 ZIP 58618dbd7beb91b96e3bd25d5fea89edf22f03bbab4b069fe00b3adfc1073c8a. Delivery workflow run 50168916124 udostępnia dokładnie ten APK jako publiczny prerelease, bez kompilacji. Testy na Shieldzie niepotwierdzone.
+
+## Checkpoint — dostarczono m2 na Shield
+- Delivery run 50168916124: dwukrotnie HTTP 403 na gh release create; publiczny prerelease m2 nie powstał. Pobrano oryginalny artefakt ZIP 17168818444, sprawdzono SHA-256 ZIP i APK; dostarczono APK przez TV Bridge bez ponownej kompilacji. ZIP raw.zip download ID 49 pozostaje jako dodatkowy plik.
+- Potwierdzony zapis M-LeanKeyboard-m2.apk w Downloads/TV Bridge, download ID 50, 2632199 B, SHA-256 ed26b65ccde02a6795ed49de2469988e740c29e94061c47409eaf36ab713ddb3. Poprzedni APK m1 5525210 B, redukcja 52,36%. Użytkownik musi ręcznie zainstalować aktualizację. Brak wyników testów na urządzeniu; nie zakładać poprawnego działania do potwierdzenia.
