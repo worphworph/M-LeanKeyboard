@@ -97,3 +97,7 @@ Dwukierunkowo tylko po świadomym żądaniu, bez keyloggera, bez automatycznego 
 ## Checkpoint — kompilacja Release m2 uruchomiona
 - Run #5, ID 50168191182, commit cd2a5d24bf6f86e7f968f196957f1604f3c492c5ff139ee1b. Status początkowy in_progress. Tymczasowy trigger tylko zmiany workflow usunięty po uruchomieniu, powrót do workflow_dispatch.
 - Następny krok: sprawdzić wynik run #5, logi, artefakt i certyfikat; nie wysyłać na Shield przed sukcesem.
+
+## Checkpoint — m2 Release zbudowana poprawnie
+- Pierwsza próba run #5: Maven Central HTTP 429 podczas lintVitalAnalyzeOriginRelease (Groovy 3.0.17, httpclient 4.5.6). Ponowiono bez zmian kodu i bez omijania lint.
+- Druga próba run 50168191182, job 154709981125: wszystkie etapy sukces, w tym R8, podpis i certyfikat. Artefakt 17168818444, ZIP 1655174 B, SHA-256 ZIP 58618dbd7beb91b96e3bd25d5fea89edf22f03bbab4b069fe00b3adfc1073c8a. Delivery workflow run 50168916124 udostępnia dokładnie ten APK jako publiczny prerelease, bez kompilacji. Testy na Shieldzie niepotwierdzone.
