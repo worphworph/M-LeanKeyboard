@@ -936,6 +936,7 @@ public class LeanbackKeyboardContainer {
     }
 
     public boolean onKeyLongPress() {
+        if (mCurrKeyInfo.type == KeyFocus.TYPE_COPY) return true;
         int keyCode = mCurrKeyInfo.code;
         if (keyCode == LeanbackKeyboardView.KEYCODE_CLIPBOARD && mCurrKeyInfo.type == KeyFocus.TYPE_MAIN) {
             openClipboardPanel();
@@ -1102,6 +1103,7 @@ public class LeanbackKeyboardContainer {
     public void resetVoice() {
         mMainKeyboardView.setAlpha(mAlphaIn);
         mActionButtonView.setAlpha(mAlphaIn);
+        mCopyButton.setAlpha(mAlphaIn);
         mVoiceButtonView.setAlpha(mAlphaOut);
         mMainKeyboardView.setVisibility(View.VISIBLE);
         mActionButtonView.setVisibility(View.VISIBLE);
