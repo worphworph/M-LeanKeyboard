@@ -78,7 +78,7 @@ final class RelayReceiver {
                         if(ack.code==200)notifyState(result);
                         else if(ack.code==409){notifyState("expired");return;}
                         else throw new IllegalStateException("ack_http");
-                    } else if(attempted.isEmpty())notifyState("ready");
+                    } else notifyState("ready");
                 }catch(Exception ignored){
                     if(SystemClock.elapsedRealtime()-lastSuccess>14000){notifyState("error");return;}
                     notifyState("network");
