@@ -48,19 +48,29 @@ final class ClipboardPanel extends LinearLayout {
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);
         view.setPadding(dp(10), 0, dp(10), 0);
-        if (focused) {
-            view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.ime_selector_focus_color));
-        }
+        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
+        background.setColor(focused ? ContextCompat.getColor(getContext(), R.color.ime_selector_focus_color) : 0xff26323b);
+        background.setCornerRadius(dp(5));
+        if (focused) background.setStroke(dp(1), 0xffb4c8d2);
+        view.setBackground(background);
         return view;
     }
 
     private void row(CharSequence value, boolean focused) {
-        addView(text(value, 15, focused), new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+        LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
+        params.setMargins(0, dp(2), 0, dp(2));
+        addView(text(value, 15, focused), params);
+    }
+
+    private List<ClipboardHistory.Entry> orderedEntries() {
+        List<ClipboardHistory.Entry> entries = new java.util.ArrayList<>(history.snapshot());
+        java.util.Collections.sort(entries, (a, b) -> Boolean.compare(b.pinned, a.pinned));
+        return entries;
     }
 
     private void render() {
         removeAllViews();
-        List<ClipboardHistory.Entry> entries = history.snapshot();
+        List<ClipboardHistory.Entry> entries = orderedEntries();
         selected = Math.max(0, Math.min(selected, entries.size() - 1));
         TextView title = text(getResources().getString(R.string.clipboard_title) + "  •  " + entries.size(), 17, false);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -121,7 +131,7 @@ final class ClipboardPanel extends LinearLayout {
             render();
             return true;
         }
-        List<ClipboardHistory.Entry> entries = history.snapshot();
+        List<ClipboardHistory.Entry> entries = orderedEntries();
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP: selected--; action = 0; break;
             case KeyEvent.KEYCODE_DPAD_DOWN: selected++; action = 0; break;
