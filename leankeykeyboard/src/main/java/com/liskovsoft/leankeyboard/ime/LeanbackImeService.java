@@ -45,6 +45,31 @@ public class LeanbackImeService extends KeyMapperImeService {
     private boolean mForceShowKbd;
     private ClipboardHistory mClipboardHistory;
     private long mEditorGeneration;
+    private RelayReceiver mRelayReceiver;
+    private String mRelayState = "idle";
+    private boolean mRelayViewActive;
+
+    String relayState() { return mRelayState; }
+
+    void ensureRelay(boolean pairing) {
+        if (!mRelayViewActive || !canDictate() || mRelayReceiver != null) return;
+        try {
+            RelayIdentity identity = RelayIdentity.get(this);
+            if (!pairing && !identity.isPaired()) return;
+            final long generation = mEditorGeneration;
+            mRelayState = "connecting";
+            mRelayReceiver = new RelayReceiver(this, identity, state -> {
+                if (generation == mEditorGeneration && mRelayViewActive) mRelayState = state;
+            });
+            mRelayReceiver.start();
+        } catch (RuntimeException e) { mRelayState = "error"; }
+    }
+
+    private void stopRelay() {
+        if (mRelayReceiver != null) mRelayReceiver.close();
+        mRelayReceiver = null;
+        mRelayState = "idle";
+    }
 
     @SuppressLint("HandlerLeak")
     private final Handler mHandler = new Handler() {
@@ -386,6 +411,8 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onFinishInputView(boolean finishingInput) {
+        mRelayViewActive = false;
+        stopRelay();
         ++mEditorGeneration;
         if (mKeyboardController != null) mKeyboardController.closeDictation();
         if (mKeyboardController != null) mKeyboardController.closeClipboardPanel();
@@ -485,6 +512,8 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onStartInput(EditorInfo info, boolean restarting) {
+        mRelayViewActive = false;
+        stopRelay();
         ++mEditorGeneration;
         if (mKeyboardController != null) mKeyboardController.closeDictation();
         if (mKeyboardController != null) mKeyboardController.closeClipboardPanel();
@@ -498,6 +527,8 @@ public class LeanbackImeService extends KeyMapperImeService {
     public void onStartInputView(EditorInfo info, boolean restarting) {
         long started = System.nanoTime();
         super.onStartInputView(info, restarting);
+        mRelayViewActive = true;
+        ensureRelay(false);
 
         mKeyboardController.onStartInputView();
         sendBroadcast(new Intent(IME_OPEN));
@@ -543,6 +574,8 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onFinishInput() {
+        mRelayViewActive = false;
+        stopRelay();
         ++mEditorGeneration;
         if (mKeyboardController != null) mKeyboardController.closeDictation();
         super.onFinishInput();
@@ -550,6 +583,8 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onDestroy() {
+        mRelayViewActive = false;
+        stopRelay();
         ++mEditorGeneration;
         if (mKeyboardController != null) mKeyboardController.closeDictation();
         super.onDestroy();
