@@ -19,25 +19,39 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 
-/** Runs only while a compatible editor is deliberately armed. No microphone. */
+/** Independent authenticated editor/clipboard sessions. Only the target commits on main. */
 final class RelayReceiver {
     interface Listener { void state(String state); }
+    interface Target { Outcome apply(String text); boolean available(); }
+    static final class Outcome {
+        final String state; final JSONObject detail;
+        Outcome(String state, JSONObject detail){this.state=state;this.detail=detail;}
+        static Outcome of(String state){return new Outcome(state,null);}
+    }
     private static final String BASE="https://m-keyboard-relay.mariusz-pucek.workers.dev/v1/";
     // Serialize old close and new open across focus changes.
     private static final ExecutorService IO=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"KeyboardRelay");t.setDaemon(true);return t;});
+    private static final ExecutorService CLIP_IO=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"ClipboardRelay");t.setDaemon(true);return t;});
     private static final int MAX_RESPONSE=400000;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final LeanbackImeService service;
-    private final long generation;
+    private final Target target;
+    private final boolean clipboard;
     private final RelayIdentity identity;
     private final Listener listener;
     private final String session=RelayIdentity.random(16);
     private final AtomicBoolean closed=new AtomicBoolean();
-    private final Map<String,String> attempted=new HashMap<>();
+    private final Map<String,Outcome> attempted=new HashMap<>();
     RelayReceiver(LeanbackImeService service,RelayIdentity identity,Listener listener){
-        this.service=service;this.identity=identity;this.listener=listener;generation=service.editorGeneration();
+        this(identity,false,new Target(){
+            final long generation=service.editorGeneration();
+            public boolean available(){return generation==service.editorGeneration()&&service.isInputViewShown()&&service.canDictate();}
+            public Outcome apply(String text){return Outcome.of(service.insertDictationText(generation,text)?"inserted":"rejected");}
+        },listener);
     }
-    void start(){IO.execute(this::run);}
+    RelayReceiver(RelayIdentity identity,boolean clipboard,Target target,Listener listener) {
+        this.identity=identity;this.clipboard=clipboard;this.target=target;this.listener=listener;
+    }
+    void start(){(clipboard?CLIP_IO:IO).execute(this::run);}
     void close(){closed.set(true);}
     private void notifyState(String state){main.post(()->{if(!closed.get())listener.state(state);});}
     private JSONObject body()throws Exception{return new JSONObject().put("session",session);}
@@ -67,15 +81,17 @@ final class RelayReceiver {
                         String id=message.optString("id"),text=message.optString("text");
                         if(!id.matches("[A-Za-z0-9_-]{16,80}")||text.isEmpty()||text.getBytes(StandardCharsets.UTF_8).length>65536){notifyState("error");return;}
                         // Record every attempt, even one with ambiguous outcome. Never reinsert.
-                        String result=attempted.get(id);
+                        Outcome result=attempted.get(id);
                         if(result==null){
                             result=commit(text);
                             attempted.put(id,result);
-                            if("uncertain".equals(result)){notifyState("uncertain");return;}
+
                         }
                         if(closed.get())return;
-                        Response ack=call("ack",body().put("messageId",id).put("result",result));
-                        if(ack.code==200)notifyState(result);
+                        JSONObject receipt=body().put("messageId",id).put("result",result.state);
+                        if(result.detail!=null)receipt.put("detail",result.detail);
+                        Response ack=call("ack",receipt);
+                        if(ack.code==200){notifyState(result.state);if("uncertain".equals(result.state)&&!clipboard)return;}
                         else if(ack.code==409){notifyState("expired");return;}
                         else throw new IllegalStateException("ack_http");
                     } else notifyState("ready");
@@ -83,31 +99,32 @@ final class RelayReceiver {
                     if(SystemClock.elapsedRealtime()-lastSuccess>14000){notifyState("error");return;}
                     notifyState("network");
                 }
-                if(!closed.get())SystemClock.sleep(2200);
+                if(!closed.get())SystemClock.sleep(clipboard?7500:2200);
             }
         }catch(Exception ignored){notifyState("error");}
         finally{
             if(open){try{call("close",body());}catch(Exception ignored){}}
         }
     }
-    private String commit(String text){
+    private Outcome commit(String text){
         CountDownLatch done=new CountDownLatch(1);
-        AtomicBoolean result=new AtomicBoolean();
+        java.util.concurrent.atomic.AtomicReference<Outcome> result=new java.util.concurrent.atomic.AtomicReference<>(Outcome.of("rejected"));
         AtomicInteger phase=new AtomicInteger(0);
         main.post(()->{
             try{
-                if(phase.compareAndSet(0,1)&&!closed.get()&&generation==service.editorGeneration()&&service.isInputViewShown()&&service.canDictate()){
-                    result.set(service.insertDictationText(generation,text));
+                if(phase.compareAndSet(0,1)&&!closed.get()&&target.available()){
+                    result.set(target.apply(text));
                 }
-            }finally{done.countDown();}
+            }catch(RuntimeException e){result.set(Outcome.of("uncertain"));}
+            finally{done.countDown();}
         });
         try{
-            if(!done.await(3,TimeUnit.SECONDS))return phase.compareAndSet(0,2)?"rejected":"uncertain";
-            return result.get()?"inserted":"rejected";
-        }catch(InterruptedException e){Thread.currentThread().interrupt();return phase.compareAndSet(0,2)?"rejected":"uncertain";}
+            if(!done.await(3,TimeUnit.SECONDS))return Outcome.of(phase.compareAndSet(0,2)?"rejected":"uncertain");
+            return result.get();
+        }catch(InterruptedException e){Thread.currentThread().interrupt();return Outcome.of(phase.compareAndSet(0,2)?"rejected":"uncertain");}
     }
     private Response call(String action,JSONObject data)throws Exception{
-        HttpsURLConnection connection=(HttpsURLConnection)new URL(BASE+identity.deviceId+"/"+action).openConnection();
+        HttpsURLConnection connection=(HttpsURLConnection)new URL(BASE+identity.deviceId+"/"+(clipboard?"clipboard/":"")+action).openConnection();
         connection.setConnectTimeout(3500);connection.setReadTimeout(4000);connection.setInstanceFollowRedirects(false);
         connection.setUseCaches(false);connection.setRequestMethod("POST");connection.setDoOutput(true);
         connection.setRequestProperty("Authorization","Bearer "+identity.deviceSecret);

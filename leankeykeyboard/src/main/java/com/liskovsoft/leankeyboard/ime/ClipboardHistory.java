@@ -17,6 +17,11 @@ final class ClipboardHistory {
     static final int MAX_ENTRIES = 30;
     static final int MAX_TEXT_LENGTH = 16384;
     private static final Charset UTF8 = Charset.forName("UTF-8");
+    private static ClipboardHistory instance;
+    static synchronized ClipboardHistory get(Context context) {
+        if (instance == null) instance = new ClipboardHistory(context.getApplicationContext());
+        return instance;
+    }
     private final List<Entry> entries = new ArrayList<>();
     private final AtomicFile file;
 
@@ -67,6 +72,7 @@ final class ClipboardHistory {
 
     synchronized boolean record(String text) {
         if (!valid(text)) return false;
+        List<Entry> before = new ArrayList<>(entries);
         int index = indexOf(text);
         boolean pinned = false;
         if (index >= 0) {
@@ -78,16 +84,15 @@ final class ClipboardHistory {
             entries.remove(evict);
         }
         entries.add(0, new Entry(text, pinned));
-        persist();
-        return true;
+        return persistOrRestore(before);
     }
 
     synchronized boolean setPinned(String text, boolean pinned) {
         int index = indexOf(text);
         if (index < 0) return false;
+        List<Entry> before = new ArrayList<>(entries);
         entries.set(index, new Entry(text, pinned));
-        persist();
-        return true;
+        return persistOrRestore(before);
     }
 
     synchronized boolean replace(String oldText, String newText) {
@@ -96,35 +101,43 @@ final class ClipboardHistory {
         if (index < 0) return false;
         int duplicate = indexOf(newText);
         if (duplicate >= 0 && duplicate != index) return false;
+        List<Entry> before = new ArrayList<>(entries);
         entries.set(index, new Entry(newText, entries.get(index).pinned));
-        persist();
-        return true;
+        return persistOrRestore(before);
     }
 
     synchronized void togglePin(String text) {
         int index = indexOf(text);
         if (index < 0) return;
         Entry old = entries.get(index);
-        entries.set(index, new Entry(old.text, !old.pinned));
-        persist();
+        setPinned(old.text, !old.pinned);
     }
 
-    synchronized void remove(String text) {
+    synchronized boolean remove(String text) {
         int index = indexOf(text);
-        if (index < 0) return;
+        if (index < 0) return false;
+        List<Entry> before = new ArrayList<>(entries);
         entries.remove(index);
-        persist();
+        return persistOrRestore(before);
     }
 
     synchronized void clear(boolean includePinned) {
+        List<Entry> before = new ArrayList<>(entries);
         for (int i = entries.size() - 1; i >= 0; i--) {
             if (includePinned || !entries.get(i).pinned) entries.remove(i);
         }
-        persist();
+        persistOrRestore(before);
     }
 
-    private void persist() {
-        if (file == null) return;
+    private boolean persistOrRestore(List<Entry> before) {
+        if (persist()) return true;
+        entries.clear();
+        entries.addAll(before);
+        return false;
+    }
+
+    private boolean persist() {
+        if (file == null) return true;
         FileOutputStream out = null;
         try {
             JSONArray saved = new JSONArray();
@@ -137,8 +150,10 @@ final class ClipboardHistory {
             out = file.startWrite();
             out.write(saved.toString().getBytes(UTF8));
             file.finishWrite(out);
+            return true;
         } catch (Exception ignored) {
             if (out != null) file.failWrite(out);
+            return false;
         }
     }
 }

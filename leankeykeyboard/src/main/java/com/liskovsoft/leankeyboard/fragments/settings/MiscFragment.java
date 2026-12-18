@@ -25,6 +25,10 @@ public class MiscFragment extends BaseSettingsFragment {
         addCheckedAction(R.string.increase_kbd_size, R.string.increase_kbd_size_desc, mPrefs::getEnlargeKeyboard, mPrefs::setEnlargeKeyboard);
         addCheckedAction(R.string.enable_suggestions, R.string.enable_suggestions_desc, mPrefs::getSuggestionsEnabled, mPrefs::setSuggestionsEnabled);
         addCheckedAction(R.string.show_launcher_icon, R.string.show_launcher_icon_desc, this::getLauncherIconShown, this::setLauncherIconShown);
+        addNextAction(R.string.relay_pair_settings, () -> startActivity(new android.content.Intent(mContext, com.liskovsoft.leankeyboard.ime.RelayPairActivity.class)));
+        addCheckedAction(R.string.clipboard_remote_title, R.string.clipboard_remote_desc,
+                () -> com.liskovsoft.leankeyboard.ime.ClipboardRelayService.enabled(mContext),
+                enabled -> com.liskovsoft.leankeyboard.ime.ClipboardRelayService.setEnabled(mContext, enabled));
         addCheckedAction(R.string.enable_cyclic_navigation, R.string.enable_cyclic_navigation_desc, mPrefs::isCyclicNavigationEnabled, mPrefs::setCyclicNavigationEnabled);
     }
 

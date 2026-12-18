@@ -86,7 +86,7 @@ final class ClipboardPanel extends LinearLayout {
             row(getResources().getString(R.string.clipboard_empty), false);
             row("", false);
             row("", false);
-            action = 5;
+            action = 7;
         } else {
             int start = Math.max(0, Math.min(selected - 1, entries.size() - VISIBLE_ROWS));
             for (int i = 0; i < VISIBLE_ROWS; i++) {
@@ -101,14 +101,14 @@ final class ClipboardPanel extends LinearLayout {
         int[] labels = {R.string.clipboard_paste,
                 !entries.isEmpty() && entries.get(selected).pinned ? R.string.clipboard_unpin : R.string.clipboard_pin,
                 R.string.clipboard_delete, R.string.clipboard_clear_unpinned,
-                R.string.clipboard_clear_all, R.string.clipboard_close};
+                R.string.clipboard_clear_all, R.string.clipboard_copy, R.string.clipboard_edit, R.string.clipboard_close};
         TextView footer = text("‹   " + getResources().getString(labels[action]) + "   ›     OK", 15, true);
         footer.setGravity(Gravity.CENTER);
         addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
     }
 
     boolean onRemoteKeyUp(int code) {
-        if (!service.isClipboardHistoryAllowed()) {
+        if (!service.isClipboardPanelAllowed()) {
             close.run();
             return true;
         }
@@ -135,23 +135,30 @@ final class ClipboardPanel extends LinearLayout {
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP: selected--; action = 0; break;
             case KeyEvent.KEYCODE_DPAD_DOWN: selected++; action = 0; break;
-            case KeyEvent.KEYCODE_DPAD_LEFT: action = (action + 5) % 6; break;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: action = (action + 1) % 6; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: action = (action + 7) % 8; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: action = (action + 1) % 8; break;
             default:
                 if (!enter) return true;
-                if (action == 5 || entries.isEmpty()) {
+                if (action == 7 || entries.isEmpty()) {
                     close.run();
                     return true;
                 }
                 ClipboardHistory.Entry entry = entries.get(Math.max(0, Math.min(selected, entries.size() - 1)));
                 if (action == 0) {
                     close.run();
-                    service.pasteHistoryText(entry.text);
+                    if(service.isClipboardHistoryAllowed())service.pasteHistoryText(entry.text);
+                    else service.copyHistoryText(entry.text);
                     return true;
                 } else if (action == 1) history.togglePin(entry.text);
                 else if (action == 2) history.remove(entry.text);
                 else if (action == 3) { history.clear(false); action = 0; }
                 else if (action == 4) { confirmClear = true; action = 0; }
+                else if (action == 5) { service.copyHistoryText(entry.text); close.run();return true; }
+                else if (action == 6) {
+                    android.content.Intent i=new android.content.Intent(service,ClipboardEditActivity.class).putExtra("entry",entry.text);
+                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    close.run();service.startActivity(i);return true;
+                }
         }
         render();
         return true;

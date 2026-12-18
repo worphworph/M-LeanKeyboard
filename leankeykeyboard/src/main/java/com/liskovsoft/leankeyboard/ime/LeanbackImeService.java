@@ -109,6 +109,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         Log.d(TAG, "onCreate");
 
         initSettings();
+        ClipboardRelayService.ensureStarted(this, false);
     }
 
     private void setupDensity() {
@@ -152,6 +153,24 @@ public class LeanbackImeService extends KeyMapperImeService {
                     && variation != InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
         }
         return cls != InputType.TYPE_CLASS_NUMBER || variation != InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+    }
+
+    boolean isClipboardPanelAllowed() {
+        EditorInfo info = getCurrentInputEditorInfo();
+        if (info == null) return true;
+        if ((info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return false;
+        int cls=info.inputType & InputType.TYPE_MASK_CLASS;
+        int variation=info.inputType & InputType.TYPE_MASK_VARIATION;
+        if (cls==InputType.TYPE_CLASS_TEXT) return variation!=InputType.TYPE_TEXT_VARIATION_PASSWORD
+                && variation!=InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD && variation!=InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
+        return cls!=InputType.TYPE_CLASS_NUMBER || variation!=InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+    }
+    void copyHistoryText(String text) {
+        if (!isClipboardPanelAllowed() || !ClipboardHistory.valid(text)) return;
+        try {
+            clipboardManager().setPrimaryClip(ClipData.newPlainText("",text));
+            clipboardHistory().record(text);
+        } catch(RuntimeException ignored) {}
     }
 
     private ClipboardManager clipboardManager() {
@@ -239,7 +258,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     ClipboardHistory clipboardHistory() {
-        if (mClipboardHistory == null) mClipboardHistory = new ClipboardHistory(this);
+        if (mClipboardHistory == null) mClipboardHistory = ClipboardHistory.get(this);
         return mClipboardHistory;
     }
 
@@ -541,6 +560,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         long started = System.nanoTime();
         super.onStartInputView(info, restarting);
         mRelayViewActive = true;
+        ClipboardRelayService.ensureStarted(this, false);
         ensureRelay(false);
 
         mKeyboardController.onStartInputView();

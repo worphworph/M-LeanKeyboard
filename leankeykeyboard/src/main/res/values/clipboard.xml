@@ -15,4 +15,14 @@
     <string name="clipboard_unavailable">Clipboard history is unavailable in this field</string>
     <string name="clipboard_confirm_clear">Clear all clipboard entries?</string>
     <string name="clipboard_cancel">Cancel</string>
+    <string name="clipboard_remote_title">Remote clipboard</string>
+    <string name="clipboard_remote_desc">Receive text even when keyboard is closed</string>
+    <string name="relay_pair_settings">Pair / relink keyboard</string>
+    <string name="relay_pair_done">Pairing completed</string>
+    <string name="relay_editor_label">Editor</string>
+    <string name="relay_ready_short">Ready</string>
+    <string name="relay_offline_short">Unavailable</string>
+    <string name="clipboard_edit">Edit</string>
+    <string name="clipboard_save">Save</string>
+    <string name="clipboard_edit_failed">Could not save (empty, duplicate or deleted entry)</string>
 </resources>

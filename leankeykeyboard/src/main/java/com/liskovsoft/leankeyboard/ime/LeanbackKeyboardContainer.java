@@ -139,6 +139,8 @@ public class LeanbackKeyboardContainer {
         mActionButtonView = (Button) mRootView.findViewById(R.id.enter);
         mCopyButton = (Button) mRootView.findViewById(R.id.copy_text);
         mCopyButton.setOnClickListener(v -> onCopyClick());
+        mCopyButton.setContentDescription(mContext.getString(R.string.clipboard_copy));
+        mCopyButton.setText("⧉");
         mSelector = mRootView.findViewById(R.id.selector);
         mKeySelector = mRootView.findViewById(R.id.key_selector);
         mKeySelectorSquare = ContextCompat.getDrawable(mContext, R.drawable.key_selector_square);
@@ -836,7 +838,9 @@ public class LeanbackKeyboardContainer {
     public boolean onKeyLongPress() {
         if (mCurrKeyInfo.type == KeyFocus.TYPE_COPY) return true;
         int keyCode = mCurrKeyInfo.code;
-        if (keyCode == LeanbackKeyboardView.KEYCODE_CLIPBOARD && mCurrKeyInfo.type == KeyFocus.TYPE_MAIN) {
+        if (keyCode == LeanbackKeyboardView.KEYCODE_VOICE && mCurrKeyInfo.type == KeyFocus.TYPE_MAIN) {
+            startNativeVoice(); setTouchState(TOUCH_STATE_NO_TOUCH);return true;
+        } else if (keyCode == LeanbackKeyboardView.KEYCODE_CLIPBOARD && mCurrKeyInfo.type == KeyFocus.TYPE_MAIN) {
             openClipboardPanel();
             setTouchState(TOUCH_STATE_NO_TOUCH);
             return true;
@@ -1148,10 +1152,7 @@ public class LeanbackKeyboardContainer {
 
     public void startVoiceRecording() {
         if (mDictationPanel != null || mClipboardPanel != null) return;
-        if (!mVoiceEnabled || !mContext.canDictate()) {
-            android.widget.Toast.makeText(mContext, R.string.relay_unavailable, android.widget.Toast.LENGTH_SHORT).show();
-            return;
-        }
+
         final RelayPanel panel;
         try { panel = new RelayPanel(mContext, this::closeDictation); }
         catch (RuntimeException ignored) {
@@ -1297,7 +1298,7 @@ public class LeanbackKeyboardContainer {
 
     private void openClipboardPanel() {
         if (mClipboardPanel != null) return;
-        if (!mContext.isClipboardHistoryAllowed() || mContext.clipboardHistory() == null) {
+        if (!mContext.isClipboardPanelAllowed() || mContext.clipboardHistory() == null) {
             android.widget.Toast.makeText(mContext, R.string.clipboard_unavailable, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }

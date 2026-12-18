@@ -25,6 +25,8 @@
     <!-- Google Play Store fix -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
 
     <queries>
@@ -95,6 +97,18 @@
                 android:value="android.settings.INPUT_METHOD_SETTINGS"/>
         </activity>
 
+        <activity android:name="com.liskovsoft.leankeyboard.ime.RelayPairActivity" android:exported="false"/>
+        <activity android:name="com.liskovsoft.leankeyboard.ime.ClipboardEditActivity" android:exported="false"/>
+        <receiver android:name="com.liskovsoft.leankeyboard.ime.ClipboardRelayBootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+        <service android:name="com.liskovsoft.leankeyboard.ime.ClipboardRelayService"
+            android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled authenticated remote clipboard receiver"/>
+        </service>
         <service
             android:name="com.liskovsoft.leankeyboard.ime.LeanbackImeService"
             android:label="@string/ime_service_name"

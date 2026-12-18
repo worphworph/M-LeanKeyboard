@@ -15,4 +15,14 @@
     <string name="clipboard_unavailable">Historia schowka jest niedostępna w tym polu</string>
     <string name="clipboard_confirm_clear">Usunąć wszystkie wpisy schowka?</string>
     <string name="clipboard_cancel">Anuluj</string>
+    <string name="clipboard_remote_title">Zdalny schowek</string>
+    <string name="clipboard_remote_desc">Odbieraj tekst także przy zamkniętej klawiaturze</string>
+    <string name="relay_pair_settings">Parowanie klawiatury</string>
+    <string name="relay_pair_done">Parowanie zakończone</string>
+    <string name="relay_editor_label">Pole tekstowe</string>
+    <string name="relay_ready_short">Gotowy</string>
+    <string name="relay_offline_short">Niedostępny</string>
+    <string name="clipboard_edit">Edytuj</string>
+    <string name="clipboard_save">Zapisz</string>
+    <string name="clipboard_edit_failed">Nie zapisano (pusty, powtórzony lub usunięty wpis)</string>
 </resources>

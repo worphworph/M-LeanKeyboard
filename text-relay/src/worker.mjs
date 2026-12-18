@@ -3,6 +3,8 @@ const ID = /^[a-zA-Z0-9_-]{16,80}$/;
 const SESSION_MS = 30 * 60_000;
 const PRESENCE_MS = 20_000;
 const MESSAGE_MS = 90_000;
+const DETAIL_MS = 90_000;
+const MAX_DETAIL_BYTES = 24 * 1024;
 const MAX_TEXT_BYTES = 64 * 1024;
 const MAX_BODY_BYTES = MAX_TEXT_BYTES * 6 + 2048;
 const DEVICE = new Set(["open", "poll", "ack", "close"]);
@@ -44,11 +46,11 @@ async function readBody(request) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === "/health" && request.method === "GET") return reply(200, { service:"m-keyboard-relay", version:"0.1.0", audio:false });
-    const match = /^\/v1\/([a-f0-9]{64})\/(open|poll|ack|close|send|status)$/.exec(path);
+    if (path === "/health" && request.method === "GET") return reply(200, { service:"m-keyboard-relay", version:"0.2.0", audio:false });
+    const match = /^\/v1\/([a-f0-9]{64})\/(?:(clipboard)\/)?(open|poll|ack|close|send|status)$/.exec(path);
     if (!match) return reply(404, { error:"not_found" });
     if (request.method !== "POST") return reply(405, { error:"method_not_allowed" });
-    const [, deviceId, action] = match;
+    const [, deviceId, lane, action] = match;
     const auth = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization") || "");
     if (!auth) return reply(401, { error:"unauthorized" });
     const hash = await sha256(auth[1]);
@@ -57,8 +59,8 @@ export default {
     try { data = await readBody(request); }
     catch (error) { return reply(error.message === "body_too_large" ? 413 : 400, {error:"invalid_body"}); }
     // Do not forward caller-provided internal headers. No plaintext credentials reach storage.
-    const stub = env.RELAY.get(env.RELAY.idFromName(deviceId));
-    return stub.fetch("https://internal/" + action, { method:"POST", headers:{"Content-Type":"application/json","X-Relay-Hash":hash}, body:JSON.stringify(data) });
+    const stub = env.RELAY.get(env.RELAY.idFromName(lane === "clipboard" ? deviceId + ":clipboard" : deviceId));
+    return stub.fetch("https://internal/" + action, { method:"POST", headers:{"Content-Type":"application/json","X-Relay-Hash":hash,"X-Relay-Lane":lane || "editor"}, body:JSON.stringify(data) });
   }
 };
 
@@ -79,6 +81,7 @@ export class RelaySession {
       await this.storage.deleteAlarm();
       return null;
     }
+    if (s.detail && s.detail.expiresAt <= now) { delete s.detail; await this.save(s); }
     if (s.pending && s.pending.expiresAt <= now) {
       s.receipts.push({ id:s.pending.id, state:"expired" });
       s.pending = null;
@@ -88,12 +91,13 @@ export class RelaySession {
   }
   async save(s) {
     await this.storage.put("session", s);
-    await this.storage.setAlarm(Math.min(s.expiresAt, s.presentUntil, s.pending?.expiresAt ?? Infinity));
+    await this.storage.setAlarm(Math.min(s.expiresAt, s.presentUntil, s.pending?.expiresAt ?? Infinity, s.detail?.expiresAt ?? Infinity));
   }
   async clear() { await this.storage.delete("session"); await this.storage.deleteAlarm(); }
   async handle(request) {
     const action = new URL(request.url).pathname.slice(1);
     if (!DEVICE.has(action) && !CONTROLLER.has(action)) return reply(404, { error:"not_found" });
+    const clipboard = request.headers.get("X-Relay-Lane") === "clipboard";
     const hash = request.headers.get("X-Relay-Hash");
     if (!HEX64.test(hash || "")) return reply(401, {error:"unauthorized"});
     const data = await request.json();
@@ -111,7 +115,7 @@ export class RelaySession {
       return reply(200, {state:"ready", session:s.session, expiresAt:s.expiresAt});
     }
     if (CONTROLLER.has(action)) {
-      if (!s) return reply(409, {error:"no_active_editor"});
+      if (!s) return reply(409, {error:clipboard?"clipboard_offline":"no_active_editor"});
       if (!equal(s.controllerHash, hash)) return reply(401, {error:"unauthorized"});
     } else {
       if (!s || data.session !== s.session) return reply(409, {error:"stale_session"});
@@ -121,7 +125,7 @@ export class RelaySession {
       const state = data.messageId == null ? (s.pending ? "busy" : "ready")
         : s.pending?.id === data.messageId ? "pending"
           : s.receipts.find(r => r.id === data.messageId)?.state || "unknown";
-      return reply(200, {state, session:s.session});
+      return reply(200, {state, session:s.session, ...(clipboard && s.detail?.id === data.messageId ? {detail:s.detail.value} : {})});
     }
     if (action === "send") {
       if (data.session !== s.session) return reply(409, {error:"stale_session"});
@@ -144,10 +148,14 @@ export class RelaySession {
       return reply(200, {session:s.session, message:s.pending ? {id:s.pending.id,text:s.pending.text} : null});
     }
     if (action === "ack") {
-      if (!ID.test(data.messageId || "") || !["inserted","rejected"].includes(data.result)) return reply(400, {error:"invalid_ack"});
+      if (!ID.test(data.messageId || "") || !["inserted","rejected","uncertain"].includes(data.result)) return reply(400, {error:"invalid_ack"});
       const found=s.receipts.find(r=>r.id===data.messageId);
       if (found) return reply(200, {state:found.state});
       if (s.pending?.id !== data.messageId) return reply(409, {error:"unknown_message"});
+      if (data.detail !== undefined) {
+        if(!clipboard || typeof data.detail !== "object" || data.detail === null || Array.isArray(data.detail) || encoder.encode(JSON.stringify(data.detail)).length > MAX_DETAIL_BYTES) return reply(400,{error:"invalid_detail"});
+        s.detail={id:data.messageId,value:data.detail,expiresAt:now+DETAIL_MS};
+      } else delete s.detail;
       s.receipts.push({id:data.messageId,state:data.result});
       s.pending=null; s.presentUntil=now+PRESENCE_MS;
       await this.save(s);

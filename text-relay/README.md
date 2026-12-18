@@ -1,36 +1,9 @@
-# M-Keyboard Relay — protocol 0.1
-
-Independent free-plan Worker replacing the retired audio service. No Workers AI,
-audio, speech recognition, browser changes, or automatic submission.
-
-- Two independent random 256-bit hex credentials per installation: device secret
-  and controller secret. The device ID is SHA-256(device secret). The controller
-  hash is SHA-256(controller secret). Neither secret is bundled into the APK,
-  source code, plugin package or server logs.
-- Android retains the device secret securely; the controller secret is provisioned
-  once to a private ChatGPT integration (pairing UI and integration not yet built).
-  Use authenticated HTTPS. No CORS or generic browser endpoints.
-- POST JSON to /v1/{deviceId}/{action}, Authorization: Bearer <appropriate secret>.
-  Device opens a random editor-generation session with {session, controllerHash},
-  then polls with {session} while the explicitly activated, non-sensitive editor
-  remains focused. The client must cancel on any focus/lifecycle change and must
-  never create an active session for passwords or protected inputs.
-- Controller status returns ready/busy and the active session; send
-  {session, messageId, text} with a unique random ID, preserving all characters.
-  Only one message can be pending; sends to stale sessions are refused.
-- Device poll returns the pending message. Before inserting, check the exact
-  active editor generation again; call commitText only once per message ID.
-  Do not call an editor action, Enter, Send, or Search automatically. Ack with
-  {session, messageId, result:"inserted"|"rejected"}; repeat acknowledgements are
-  safe. Client must remember attempted IDs until closing that session and never
-  retry an ambiguous commit. Controller status with {messageId} reports actual
-  acknowledgement, not merely accepted delivery.
-- Session expires after 30 min or 20 seconds without device heartbeat. Poll
-  every 3–5 seconds only while armed. Pending message TTL 90 seconds, and after
-  acknowledgement only delivery receipt IDs survive (session TTL). Object alarm
-  erases expired records; close discards all session data. SQLite Durable Object
-  is supported on Workers Free; shared free request/storage limits still apply.
-- No logging of payloads, no stored transcript history. Storage is transient,
-  not an end-to-end encrypted store. Body is capped at 64 KiB UTF-8 text.
-- Test: `node --test text-relay/test/*.test.mjs`. Mock object tests are not a
-  Shield or live Cloudflare acceptance test.
+# M-Keyboard Relay — protocol 0.2
+Independent Cloudflare Workers Free relay. Two separate lanes and Durable Objects per device: editor and clipboard. Neither depends on an OpenAI Site; any authenticated controller can use this API.
+- Two random 256-bit device/controller secrets; device ID = SHA-256(device secret), controller hash = SHA-256(controller secret). HTTPS with bearer authentication. Do not store actual credentials in Git.
+- POST JSON /v1/{deviceId}/{action} (editor) or /v1/{deviceId}/clipboard/{action} (clipboard). Device authenticates open/poll/ack/close; controller authenticates status/send. Existing editor protocol unchanged.
+- Device opens {session,controllerHash} and polls {session}. Controller status returns session, ready/busy; send {session,messageId,text}. Unique ID, one pending message, exact session, no automatic replay of uncertain writes.
+- Editor sends literal text, compatible non-sensitive editor only. No Enter/submit. Clipboard text is a JSON envelope: {op:"write",text,remember:true|false}; client verifies system clipboard readback. History operations: history_list; history_get {id,offset}; history_pin {id,pinned}; history_edit {id,text}; history_delete {id}. IDs are SHA-256 of entry text. Explicit access only.
+- Device ACK {session,messageId,result:"inserted"|"rejected"|"uncertain",detail?}. Detail permitted only on clipboard lane, <=24 KiB serialized, latest result only, TTL 90s; do not log contents. Controller status {messageId} reports receipt/detail. Fetch history_get in chunks by next offset (UTF-16).
+- Session 30 min or 20s without presence; Android polls editor every 2.2s when active, clipboard every 7.5s when enabled (about 11,520 polls/day if uninterrupted). Pending TTL 90s. Up to 512 receipts per session; expiry/close erases data. Shared free limits apply. Transient storage is not E2E encryption; local history excluded from Android backup.
+- Test: node --test text-relay/test/*.test.mjs. Production deployment and live smoke results in PROJECT_STATE.md. Android device acceptance separate.
