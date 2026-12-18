@@ -12,7 +12,7 @@ import android.widget.TextView;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.common.BitMatrix;
-import com.liskovsoft.leankeyboard.R;
+import com.liskovsoft.leankeykeyboard.R;
 
 /** One compact status strip; QR view appears only for one-time pairing. */
 final class RelayPanel extends LinearLayout {
