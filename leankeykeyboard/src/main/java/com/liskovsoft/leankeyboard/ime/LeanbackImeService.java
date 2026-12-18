@@ -59,7 +59,15 @@ public class LeanbackImeService extends KeyMapperImeService {
             final long generation = mEditorGeneration;
             mRelayState = "connecting";
             mRelayReceiver = new RelayReceiver(this, identity, state -> {
-                if (generation == mEditorGeneration && mRelayViewActive) mRelayState = state;
+                if (generation != mEditorGeneration || !mRelayViewActive) return;
+                mRelayState = state;
+                if ("error".equals(state) || "expired".equals(state) || "uncertain".equals(state)) {
+                    if (mRelayReceiver != null) mRelayReceiver.close();
+                    mRelayReceiver = null;
+                    if (!"uncertain".equals(state)) mHandler.postDelayed(() -> {
+                        if (generation == mEditorGeneration && mRelayViewActive) ensureRelay(false);
+                    }, 5000);
+                }
             });
             mRelayReceiver.start();
         } catch (RuntimeException e) { mRelayState = "error"; }
