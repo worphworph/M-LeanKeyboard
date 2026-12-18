@@ -1,0 +1,16 @@
+name = "m-keyboard-relay"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-18"
+workers_dev = true
+preview_urls = false
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "RelaySession"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RelaySession"]
+
+[observability]
+enabled = false
