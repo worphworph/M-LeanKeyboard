@@ -68,6 +68,7 @@ final class RelayPanel extends LinearLayout {
     }
     private void onState(String value){
         if(disposed)return;
+        failed = false;
         switch(value){
             case "idle":
             case "connecting":state.setText(R.string.relay_connecting);break;
