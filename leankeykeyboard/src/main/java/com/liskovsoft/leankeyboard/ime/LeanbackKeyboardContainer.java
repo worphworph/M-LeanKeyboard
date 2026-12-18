@@ -33,8 +33,6 @@ import android.widget.RelativeLayout.LayoutParams;
 import androidx.core.content.ContextCompat;
 import com.liskovsoft.leankeyboard.addons.keyboards.KeyboardManager.KeyboardData;
 import com.liskovsoft.leankeyboard.addons.theme.ThemeManager;
-import com.liskovsoft.leankeyboard.helpers.PermissionHelpers;
-import com.liskovsoft.leankeyboard.activity.PermissionsActivity;
 import com.liskovsoft.leankeyboard.ime.LeanbackKeyboardController.InputListener;
 import com.liskovsoft.leankeyboard.ime.voice.RecognizerView;
 import com.liskovsoft.leankeyboard.activity.settings.KbLayoutActivity;
@@ -72,7 +70,7 @@ public class LeanbackKeyboardContainer {
     private Button mActionButtonView;
     private Button mCopyButton;
     private ClipboardPanel mClipboardPanel;
-    private DictationPanel mDictationPanel;
+    private RelayPanel mDictationPanel;
     private RelativeLayout.LayoutParams mBeforeDictationLayout;
     private int mBeforeDictationSuggestions;
     private int mBeforeDictationBackground;
@@ -1111,12 +1109,13 @@ public class LeanbackKeyboardContainer {
     public void startVoiceRecording() {
         if (mDictationPanel != null || mClipboardPanel != null) return;
         if (!mVoiceEnabled || !mContext.canDictate()) {
-            android.widget.Toast.makeText(mContext, R.string.dictation_unavailable, android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(mContext, R.string.relay_unavailable, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!PermissionHelpers.hasMicPermissions(mContext)) {
-            android.widget.Toast.makeText(mContext, R.string.dictation_permission, android.widget.Toast.LENGTH_SHORT).show();
-            Helpers.startActivity(mContext, PermissionsActivity.class);
+        final RelayPanel panel;
+        try { panel = new RelayPanel(mContext, this::closeDictation); }
+        catch (RuntimeException ignored) {
+            android.widget.Toast.makeText(mContext, R.string.relay_error, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         dismissMiniKeyboard();
@@ -1125,11 +1124,9 @@ public class LeanbackKeyboardContainer {
         mBeforeDictationBackground = mSuggestionsBg.getVisibility();
         mSuggestionsContainer.setVisibility(View.GONE);
         mSuggestionsBg.setVisibility(View.GONE);
-        DictationPanel panel = new DictationPanel(mContext, this::closeDictation);
         mDictationPanel = panel;
         panel.setId(R.id.dictation_panel);
-        int height = Math.round(112 * mContext.getResources().getDisplayMetrics().density);
-        RelativeLayout.LayoutParams panelParams = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height);
+        RelativeLayout.LayoutParams panelParams = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panel.height());
         panelParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
         mRootView.addView(panel, panelParams);
         RelativeLayout.LayoutParams keyboardParams = new RelativeLayout.LayoutParams(
@@ -1149,7 +1146,7 @@ public class LeanbackKeyboardContainer {
     }
 
     public void closeDictation() {
-        DictationPanel panel = mDictationPanel;
+        RelayPanel panel = mDictationPanel;
         if (panel == null) return;
         mDictationPanel = null;
         panel.dispose();

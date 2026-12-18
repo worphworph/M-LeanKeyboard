@@ -1,19 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="dictation_title">Dictation</string>
-    <string name="dictation_ready">Ready</string>
-    <string name="dictation_recording">Listening…</string>
-    <string name="dictation_finishing">Finishing…</string>
-    <string name="dictation_paused">Paused</string>
-    <string name="dictation_error">Recognition error</string>
-    <string name="dictation_start">Start / resume</string>
-    <string name="dictation_pause">Pause</string>
-    <string name="dictation_insert">Insert</string>
-    <string name="dictation_language">Language</string>
-    <string name="dictation_cancel">Cancel</string>
-    <string name="dictation_hint">Speak, then insert your draft</string>
-    <string name="dictation_partial">Partial result retained; review before inserting</string>
-    <string name="dictation_unavailable">Voice recognition unavailable in this field</string>
-    <string name="dictation_permission">Microphone permission required</string>
+    <string name="relay_connecting">Connecting…</string>
+    <string name="relay_scan">Scan the QR code using your phone</string>
+    <string name="relay_ready">Ready to receive text</string>
+    <string name="relay_inserted">Text inserted · ready for more</string>
+    <string name="relay_rejected">Text could not be inserted</string>
+    <string name="relay_network">Reconnecting…</string>
+    <string name="relay_error">Could not connect · close and retry</string>
+    <string name="relay_uncertain">Insertion uncertain · check the field</string>
+    <string name="relay_expired">Session ended · reopen to receive</string>
+    <string name="relay_unavailable">Text relay unavailable in this field</string>
+    <string name="relay_qr_description">QR code for private keyboard pairing</string>
+    <string name="relay_pair_hint">OK: done · Back: close</string>
+    <string name="relay_control_hint">OK: pairing · Back: close</string>
     <item type="id" name="dictation_panel"/>
 </resources>

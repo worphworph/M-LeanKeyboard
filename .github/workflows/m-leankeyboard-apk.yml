@@ -1,6 +1,9 @@
 name: M-LeanKeyboard APK
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/m-leankeyboard-apk.yml']
 permissions:
   contents: read
 concurrency:
@@ -35,8 +38,8 @@ jobs:
           sdkmanager --version
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
-      - name: Compile optimized release APK
-        run: bash ./gradlew --no-daemon --stacktrace :leankeykeyboard:assembleOriginRelease
+      - name: Run unit tests and compile optimized release APK
+        run: bash ./gradlew --no-daemon --stacktrace :leankeykeyboard:testOriginReleaseUnitTest :leankeykeyboard:assembleOriginRelease
       - name: Sign APK with persistent key
         shell: bash
         env:

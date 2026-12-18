@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="dictation_title">Dyktowanie</string>
-    <string name="dictation_ready">Gotowe</string>
-    <string name="dictation_recording">Słucham…</string>
-    <string name="dictation_finishing">Kończenie…</string>
-    <string name="dictation_paused">Pauza</string>
-    <string name="dictation_error">Błąd rozpoznawania</string>
-    <string name="dictation_start">Start / wznów</string>
-    <string name="dictation_pause">Pauza</string>
-    <string name="dictation_insert">Wstaw</string>
-    <string name="dictation_language">Język</string>
-    <string name="dictation_cancel">Anuluj</string>
-    <string name="dictation_hint">Mów, a następnie wstaw tekst</string>
-    <string name="dictation_partial">Zachowano wynik częściowy; sprawdź przed wstawieniem</string>
-    <string name="dictation_unavailable">Dyktowanie niedostępne w tym polu</string>
-    <string name="dictation_permission">Wymagany dostęp do mikrofonu</string>
+    <string name="relay_connecting">Łączenie…</string>
+    <string name="relay_scan">Zeskanuj kod QR telefonem</string>
+    <string name="relay_ready">Gotowa do odbioru tekstu</string>
+    <string name="relay_inserted">Wstawiono tekst · gotowa na kolejny</string>
+    <string name="relay_rejected">Nie udało się wstawić tekstu</string>
+    <string name="relay_network">Ponowne łączenie…</string>
+    <string name="relay_error">Błąd połączenia · zamknij i ponów</string>
+    <string name="relay_uncertain">Niepewny wynik · sprawdź pole</string>
+    <string name="relay_expired">Sesja zakończona · włącz odbiór ponownie</string>
+    <string name="relay_unavailable">Odbiór tekstu jest niedostępny w tym polu</string>
+    <string name="relay_qr_description">Kod QR prywatnego parowania klawiatury</string>
+    <string name="relay_pair_hint">OK: gotowe · Wstecz: zamknij</string>
+    <string name="relay_control_hint">OK: parowanie · Wstecz: zamknij</string>
+    <string name="keyboardview_keycode_voice">Odbierz tekst z ChatGPT</string>
 </resources>

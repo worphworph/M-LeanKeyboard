@@ -32,9 +32,7 @@ public class PermissionsActivity extends FragmentActivity {
     }
 
     private void checkPermissions() {
-        if (!PermissionHelpers.hasMicPermissions(this)) {
-            PermissionHelpers.verifyMicPermissions(this);
-        } else if (!PermissionHelpers.hasStoragePermissions(this)) {
+        if (!PermissionHelpers.hasStoragePermissions(this)) {
             PermissionHelpers.verifyStoragePermissions(this);
         } else {
             finish();
