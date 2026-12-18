@@ -932,7 +932,7 @@ public class LeanbackKeyboardContainer {
         if (mKeyboardManager.needsReload() || mMainKeyboardView.getKeyboard() == null) updateAddonKeyboard();
         closeDictation();
         closeClipboardPanel();
-        mCopyButton.setVisibility(mContext.isClipboardHistoryAllowed() ? View.VISIBLE : View.INVISIBLE);
+        mCopyButton.setVisibility(View.VISIBLE);
         clearSuggestions();
         LayoutParams params = (LayoutParams) mKeyboardsContainer.getLayoutParams();
         if (mSuggestionsEnabled) {
@@ -1005,7 +1005,7 @@ public class LeanbackKeyboardContainer {
         mVoiceButtonView.setAlpha(mAlphaOut);
         mMainKeyboardView.setVisibility(View.VISIBLE);
         mActionButtonView.setVisibility(View.VISIBLE);
-        mCopyButton.setVisibility(mContext.isClipboardHistoryAllowed() ? View.VISIBLE : View.INVISIBLE);
+        mCopyButton.setVisibility(View.VISIBLE);
         mVoiceButtonView.setVisibility(View.INVISIBLE);
     }
 
@@ -1250,8 +1250,7 @@ public class LeanbackKeyboardContainer {
 
     public void onCopyClick() {
         int message;
-        if (!mContext.isClipboardHistoryAllowed()) message = R.string.clipboard_unavailable;
-        else message = mContext.copySelectedText() ? R.string.clipboard_copied : R.string.clipboard_no_selection;
+        message = mContext.copySelectedText() ? R.string.clipboard_copied : R.string.clipboard_no_selection;
         android.widget.Toast.makeText(mContext, message, android.widget.Toast.LENGTH_SHORT).show();
     }
 
