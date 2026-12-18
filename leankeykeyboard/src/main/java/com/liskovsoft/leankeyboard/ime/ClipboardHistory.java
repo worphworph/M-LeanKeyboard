@@ -82,6 +82,25 @@ final class ClipboardHistory {
         return true;
     }
 
+    synchronized boolean setPinned(String text, boolean pinned) {
+        int index = indexOf(text);
+        if (index < 0) return false;
+        entries.set(index, new Entry(text, pinned));
+        persist();
+        return true;
+    }
+
+    synchronized boolean replace(String oldText, String newText) {
+        if (!valid(newText)) return false;
+        int index = indexOf(oldText);
+        if (index < 0) return false;
+        int duplicate = indexOf(newText);
+        if (duplicate >= 0 && duplicate != index) return false;
+        entries.set(index, new Entry(newText, entries.get(index).pinned));
+        persist();
+        return true;
+    }
+
     synchronized void togglePin(String text) {
         int index = indexOf(text);
         if (index < 0) return;
