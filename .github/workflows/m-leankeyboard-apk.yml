@@ -1,4 +1,4 @@
-name: M-LeanKeyboard APK (m4)
+name: M-LeanKeyboard APK (m4 verified release)
 on:
   workflow_dispatch:
   push:

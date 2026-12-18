@@ -14,7 +14,7 @@ import android.widget.TextView;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.common.BitMatrix;
-import com.liskovsoft.leankeyboard.R;
+import com.liskovsoft.leankeykeyboard.R;
 
 /** One-time pairing/relink only, accessed via settings. */
 public final class RelayPairActivity extends Activity {
@@ -41,7 +41,7 @@ public final class RelayPairActivity extends Activity {
             BitMatrix matrix=new QRCodeWriter().encode(identity.pairingUrl(),BarcodeFormat.QR_CODE,480,480);
             int w=matrix.getWidth(),h=matrix.getHeight();int[] pixels=new int[w*h];
             for(int y=0;y<h;y++)for(int x=0;x<w;x++)pixels[y*w+x]=matrix.get(x,y)?Color.BLACK:Color.WHITE;
-            qr.setImageBitmap(Bitmap.createBitmap(pixels,0,w,0,w,h,Bitmap.Config.ARGB_8888));
+            qr.setImageBitmap(Bitmap.createBitmap(pixels,0,w,w,h,Bitmap.Config.ARGB_8888));
         }catch(Exception e){status.setText(R.string.relay_error);}
         Button done=new Button(this);done.setText(R.string.relay_pair_done);root.addView(done);
         done.setOnClickListener(v->{identity.paired();ClipboardRelayService.ensureStarted(this,false);finish();});

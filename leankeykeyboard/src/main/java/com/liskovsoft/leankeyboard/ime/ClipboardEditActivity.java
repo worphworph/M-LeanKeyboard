@@ -5,7 +5,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
-import com.liskovsoft.leankeyboard.R;
+import com.liskovsoft.leankeykeyboard.R;
 /** Explicit local editing of one existing history entry. */
 public final class ClipboardEditActivity extends Activity {
     @Override public void onCreate(Bundle b){

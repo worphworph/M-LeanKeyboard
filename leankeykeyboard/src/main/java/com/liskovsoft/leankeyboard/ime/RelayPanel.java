@@ -6,7 +6,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.os.Handler;
 import android.os.Looper;
-import com.liskovsoft.leankeyboard.R;
+import com.liskovsoft.leankeykeyboard.R;
 
 /** Regular reception indicator, independent of pairing and safe with TYPE_NULL editors. */
 final class RelayPanel extends LinearLayout {
