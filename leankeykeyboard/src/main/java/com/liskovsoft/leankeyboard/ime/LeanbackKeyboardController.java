@@ -483,7 +483,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
                     break;
                 case KeyEvent.KEYCODE_VOICE_ASSIST:
                 case KeyEvent.KEYCODE_SEARCH:
-                    mContainer.startVoiceRecording();
+                    mContainer.startNativeVoice();
                     handled = true;
                     break;
                 default:
