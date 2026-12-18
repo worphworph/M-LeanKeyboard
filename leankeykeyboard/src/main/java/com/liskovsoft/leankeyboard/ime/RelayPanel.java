@@ -19,7 +19,14 @@ final class RelayPanel extends LinearLayout {
     private final LeanbackImeService service;
     private final Runnable close;
     private final RelayIdentity identity;
-    private final RelayReceiver receiver;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable refresh = new Runnable() {
+        @Override public void run() {
+            if (disposed) return;
+            onState(service.relayState());
+            handler.postDelayed(this, 500);
+        }
+    };
     private final TextView state, hint;
     private final ImageView qr;
     private boolean showQr,disposed,failed;
@@ -39,11 +46,11 @@ final class RelayPanel extends LinearLayout {
         qr=new ImageView(service);qr.setScaleType(ImageView.ScaleType.FIT_CENTER);qr.setBackgroundColor(Color.WHITE);
         qr.setContentDescription(service.getString(R.string.relay_qr_description));
         addView(qr,new LinearLayout.LayoutParams(dp(190),dp(190)));
-        receiver=new RelayReceiver(service,identity,this::onState);
+        
         state.setText(R.string.relay_connecting);
         setQrVisible(!identity.isPaired());
     }
-    void start(){receiver.start();}
+    void start(){service.ensureRelay(true);handler.post(refresh);}
     int height(){return dp(showQr?238:36);}
     private void setQrVisible(boolean value){
         showQr=value;qr.setVisibility(value?VISIBLE:GONE);
@@ -62,6 +69,8 @@ final class RelayPanel extends LinearLayout {
     private void onState(String value){
         if(disposed)return;
         switch(value){
+            case "idle":
+            case "connecting":state.setText(R.string.relay_connecting);break;
             case "ready":state.setText(showQr?R.string.relay_scan:R.string.relay_ready);break;
             case "inserted":state.setText(R.string.relay_inserted);break;
             case "rejected":state.setText(R.string.relay_rejected);break;
@@ -79,6 +88,6 @@ final class RelayPanel extends LinearLayout {
         }
         return true;
     }
-    void dispose(){disposed=true;receiver.close();qr.setImageDrawable(null);}
+    void dispose(){disposed=true;handler.removeCallbacks(refresh);qr.setImageDrawable(null);}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
 }
