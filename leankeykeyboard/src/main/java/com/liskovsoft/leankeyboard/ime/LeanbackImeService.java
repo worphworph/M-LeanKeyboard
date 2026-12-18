@@ -164,15 +164,20 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     boolean copySelectedText() {
-        if (!isClipboardHistoryAllowed()) return false;
         try {
             InputConnection connection = getCurrentInputConnection();
             CharSequence selection = connection == null ? null : connection.getSelectedText(0);
             ClipboardManager manager = clipboardManager();
             if (manager == null || selection == null || selection.length() == 0) return false;
             String text = selection.toString();
-            manager.setPrimaryClip(ClipData.newPlainText("", text));
-            clipboardHistory().record(text);
+            ClipData clip = ClipData.newPlainText("", text);
+            if (!isClipboardHistoryAllowed() && android.os.Build.VERSION.SDK_INT >= 24) {
+                android.os.PersistableBundle extras = new android.os.PersistableBundle();
+                extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+                clip.getDescription().setExtras(extras);
+            }
+            manager.setPrimaryClip(clip);
+            if (isClipboardHistoryAllowed()) clipboardHistory().record(text);
             return true;
         } catch (RuntimeException ignored) {
             return false;
