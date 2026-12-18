@@ -96,3 +96,17 @@ test("clipboard lane separate from editor, explicit receipt detail and expiry", 
  assert.equal((await t.request("clipboard/close",d,{session})).code,200);
  assert.equal((await t.request("status",c)).body.state,"busy");
 });
+
+
+test("clipboard status without message id works before first receipt and after expiry", async()=>{
+ const t=await setup();
+ await t.request("clipboard/open",d,{session,controllerHash:t.controllerHash});
+ assert.equal((await t.request("clipboard/status",c,{})).body.state,"ready");
+ assert.equal((await t.request("clipboard/send",c,{session,messageId:id,text:"test"})).code,202);
+ assert.equal((await t.request("clipboard/status",c,{})).body.state,"busy");
+ await t.request("clipboard/ack",d,{session,messageId:id,result:"inserted",detail:{copied:true}});
+ assert.equal((await t.request("clipboard/status",c,{})).body.state,"ready");
+ const saved=t.clipboardData.get("session");saved.detail.expiresAt=Date.now()-1;t.clipboardData.set("session",saved);
+ await t.clipboardObj.alarm();
+ assert.deepEqual((await t.request("clipboard/status",c,{})).body,{state:"ready",session});
+});
