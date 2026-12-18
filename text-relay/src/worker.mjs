@@ -46,7 +46,7 @@ async function readBody(request) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === "/health" && request.method === "GET") return reply(200, { service:"m-keyboard-relay", version:"0.2.0", audio:false });
+    if (path === "/health" && request.method === "GET") return reply(200, { service:"m-keyboard-relay", version:"0.2.1", audio:false });
     const match = /^\/v1\/([a-f0-9]{64})\/(?:(clipboard)\/)?(open|poll|ack|close|send|status)$/.exec(path);
     if (!match) return reply(404, { error:"not_found" });
     if (request.method !== "POST") return reply(405, { error:"method_not_allowed" });
@@ -125,7 +125,7 @@ export class RelaySession {
       const state = data.messageId == null ? (s.pending ? "busy" : "ready")
         : s.pending?.id === data.messageId ? "pending"
           : s.receipts.find(r => r.id === data.messageId)?.state || "unknown";
-      return reply(200, {state, session:s.session, ...(clipboard && s.detail?.id === data.messageId ? {detail:s.detail.value} : {})});
+      return reply(200, {state, session:s.session, ...(clipboard && s.detail && data.messageId != null && s.detail.id === data.messageId ? {detail:s.detail.value} : {})});
     }
     if (action === "send") {
       if (data.session !== s.session) return reply(409, {error:"stale_session"});
