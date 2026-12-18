@@ -984,7 +984,47 @@ public class LeanbackKeyboardContainer {
     }
 
     public void onVoiceClick() {
-        startVoiceRecording();
+        startNativeVoice();
+    }
+
+    private android.speech.SpeechRecognizer nativeRecognizer;
+
+    public void startNativeVoice() {
+        if (!mContext.canDictate() || nativeRecognizer != null) return;
+        if (mContext.checkCallingOrSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            android.widget.Toast.makeText(mContext, "Enable microphone permission in Android settings", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(mContext)) return;
+        final long generation = mContext.editorGeneration();
+        try {
+            nativeRecognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(mContext);
+            nativeRecognizer.setRecognitionListener(new android.speech.RecognitionListener() {
+                public void onReadyForSpeech(android.os.Bundle b) {}
+                public void onBeginningOfSpeech() {}
+                public void onRmsChanged(float rms) {}
+                public void onBufferReceived(byte[] b) {}
+                public void onEndOfSpeech() {}
+                public void onError(int error) { stopNativeVoice(); }
+                public void onResults(android.os.Bundle b) {
+                    java.util.ArrayList<String> results = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (results != null && !results.isEmpty()) mContext.insertDictationText(generation, results.get(0));
+                    stopNativeVoice();
+                }
+                public void onPartialResults(android.os.Bundle b) {}
+                public void onEvent(int type, android.os.Bundle b) {}
+            });
+            android.content.Intent intent = new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            nativeRecognizer.startListening(intent);
+        } catch (RuntimeException e) { stopNativeVoice(); }
+    }
+
+    private void stopNativeVoice() {
+        android.speech.SpeechRecognizer recognizer = nativeRecognizer;
+        nativeRecognizer = null;
+        if (recognizer != null) recognizer.destroy();
     }
 
     public void resetFocusCursor() {
@@ -1146,6 +1186,7 @@ public class LeanbackKeyboardContainer {
     }
 
     public void closeDictation() {
+        stopNativeVoice();
         RelayPanel panel = mDictationPanel;
         if (panel == null) return;
         mDictationPanel = null;
