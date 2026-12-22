@@ -35,6 +35,7 @@ import com.liskovsoft.leankeyboard.addons.keyboards.KeyboardManager.KeyboardData
 import com.liskovsoft.leankeyboard.addons.theme.ThemeManager;
 import com.liskovsoft.leankeyboard.ime.LeanbackKeyboardController.InputListener;
 import com.liskovsoft.leankeyboard.ime.voice.RecognizerView;
+import com.liskovsoft.leankeyboard.ime.voice.SpeechLevelSource;
 import com.liskovsoft.leankeyboard.activity.settings.KbLayoutActivity;
 import com.liskovsoft.leankeyboard.activity.settings.KbSettingsActivity;
 import com.liskovsoft.leankeyboard.addons.keyboards.KeyboardManager;
@@ -136,6 +137,8 @@ public class LeanbackKeyboardContainer {
         mSuggestions = (LinearLayout) mSuggestionsContainer.findViewById(R.id.suggestions);
         mMainKeyboardView = (LeanbackKeyboardView) mRootView.findViewById(R.id.main_keyboard);
         mVoiceButtonView = (RecognizerView) mRootView.findViewById(R.id.voice);
+        mVoiceButtonView.setSpeechLevelSource(mNativeSpeechLevel);
+        mVoiceButtonView.getMicButton().setOnClickListener(v -> finishNativeVoice());
         mActionButtonView = (Button) mRootView.findViewById(R.id.enter);
         mCopyButton = (Button) mRootView.findViewById(R.id.copy_text);
         mCopyButton.setOnClickListener(v -> onCopyClick());
@@ -826,11 +829,11 @@ public class LeanbackKeyboardContainer {
     }
 
     public boolean isVoiceVisible() {
-        return mDictationPanel != null;
+        return mDictationPanel != null || nativeRecognizer != null;
     }
 
     public void onInitInputView() {
-        if (mDictationPanel != null || mClipboardPanel != null) return;
+        if (mDictationPanel != null || mClipboardPanel != null || nativeRecognizer != null) return;
         resetFocusCursor();
         mSelector.setVisibility(View.VISIBLE);
     }
@@ -839,7 +842,9 @@ public class LeanbackKeyboardContainer {
         if (mCurrKeyInfo.type == KeyFocus.TYPE_COPY) return true;
         int keyCode = mCurrKeyInfo.code;
         if (keyCode == LeanbackKeyboardView.KEYCODE_VOICE && mCurrKeyInfo.type == KeyFocus.TYPE_MAIN) {
-            startNativeVoice(); setTouchState(TOUCH_STATE_NO_TOUCH);return true;
+            startVoiceRecording(); // Long press retains relay diagnostics and pairing.
+            setTouchState(TOUCH_STATE_NO_TOUCH);
+            return true;
         } else if (keyCode == LeanbackKeyboardView.KEYCODE_CLIPBOARD && mCurrKeyInfo.type == KeyFocus.TYPE_MAIN) {
             openClipboardPanel();
             setTouchState(TOUCH_STATE_NO_TOUCH);
@@ -992,43 +997,90 @@ public class LeanbackKeyboardContainer {
     }
 
     private android.speech.SpeechRecognizer nativeRecognizer;
+    private final SpeechLevelSource mNativeSpeechLevel = new SpeechLevelSource();
+    private final android.os.Handler mNativeVoiceHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable mNativeVoiceTimeout = () -> stopNativeVoice();
 
     public void startNativeVoice() {
-        if (!mContext.canDictate() || nativeRecognizer != null) return;
+        if (!mVoiceEnabled || !mContext.canDictate() || nativeRecognizer != null
+                || mDictationPanel != null || mClipboardPanel != null) return;
         if (mContext.checkCallingOrSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             android.widget.Toast.makeText(mContext, "Enable microphone permission in Android settings", android.widget.Toast.LENGTH_LONG).show();
             return;
         }
-        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(mContext)) return;
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(mContext)) {
+            android.widget.Toast.makeText(mContext, "Speech recognition unavailable", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
         final long generation = mContext.editorGeneration();
         try {
-            nativeRecognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(mContext);
-            nativeRecognizer.setRecognitionListener(new android.speech.RecognitionListener() {
-                public void onReadyForSpeech(android.os.Bundle b) {}
-                public void onBeginningOfSpeech() {}
-                public void onRmsChanged(float rms) {}
+            final android.speech.SpeechRecognizer recognizer =
+                    android.speech.SpeechRecognizer.createSpeechRecognizer(mContext);
+            nativeRecognizer = recognizer;
+            mNativeSpeechLevel.reset();
+            mVoiceButtonView.setMicEnabled(true);
+            mVoiceButtonView.setVisibility(View.VISIBLE);
+            mVoiceButtonView.setAlpha(mAlphaIn);
+            mVoiceButtonView.showInitializingMic();
+            mMainKeyboardView.setVisibility(View.INVISIBLE);
+            mActionButtonView.setVisibility(View.INVISIBLE);
+            mCopyButton.setVisibility(View.INVISIBLE);
+            mSelector.setVisibility(View.INVISIBLE);
+            recognizer.setRecognitionListener(new android.speech.RecognitionListener() {
+                private boolean current() { return nativeRecognizer == recognizer; }
+                public void onReadyForSpeech(android.os.Bundle b) {
+                    if (current()) mVoiceButtonView.showListening();
+                }
+                public void onBeginningOfSpeech() {
+                    if (current()) mVoiceButtonView.showRecording();
+                }
+                public void onRmsChanged(float rms) {
+                    if (current()) mNativeSpeechLevel.setSpeechLevel(Math.max(0, Math.min(100, Math.round(rms * 10))));
+                }
                 public void onBufferReceived(byte[] b) {}
-                public void onEndOfSpeech() {}
-                public void onError(int error) { stopNativeVoice(); }
+                public void onEndOfSpeech() {
+                    if (current()) mVoiceButtonView.showRecognizing();
+                }
+                public void onError(int error) {
+                    if (current()) stopNativeVoice();
+                }
                 public void onResults(android.os.Bundle b) {
-                    java.util.ArrayList<String> results = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (results != null && !results.isEmpty()) mContext.insertDictationText(generation, results.get(0));
+                    if (!current()) return;
+                    java.util.ArrayList<String> results = b == null ? null :
+                            b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
                     stopNativeVoice();
+                    if (results != null && !results.isEmpty()) mContext.insertDictationText(generation, results.get(0));
                 }
                 public void onPartialResults(android.os.Bundle b) {}
                 public void onEvent(int type, android.os.Bundle b) {}
             });
             android.content.Intent intent = new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            nativeRecognizer.startListening(intent);
+            recognizer.startListening(intent);
+            mNativeVoiceHandler.postDelayed(mNativeVoiceTimeout, 75000);
+        } catch (RuntimeException e) { stopNativeVoice(); }
+    }
+
+    private void finishNativeVoice() {
+        if (nativeRecognizer == null) return;
+        try {
+            mVoiceButtonView.showRecognizing();
+            nativeRecognizer.stopListening();
         } catch (RuntimeException e) { stopNativeVoice(); }
     }
 
     private void stopNativeVoice() {
         android.speech.SpeechRecognizer recognizer = nativeRecognizer;
         nativeRecognizer = null;
-        if (recognizer != null) recognizer.destroy();
+        mNativeVoiceHandler.removeCallbacks(mNativeVoiceTimeout);
+        if (recognizer == null) return;
+        try { recognizer.cancel(); } catch (RuntimeException ignored) {}
+        try { recognizer.destroy(); } catch (RuntimeException ignored) {}
+        mNativeSpeechLevel.reset();
+        mVoiceButtonView.showNotListening();
+        resetVoice();
+        mSelector.setVisibility(View.VISIBLE);
     }
 
     public void resetFocusCursor() {
@@ -1151,7 +1203,7 @@ public class LeanbackKeyboardContainer {
     }
 
     public void startVoiceRecording() {
-        if (mDictationPanel != null || mClipboardPanel != null) return;
+        if (mDictationPanel != null || mClipboardPanel != null || nativeRecognizer != null) return;
 
         final RelayPanel panel;
         try { panel = new RelayPanel(mContext, this::closeDictation); }
@@ -1183,6 +1235,14 @@ public class LeanbackKeyboardContainer {
     }
 
     public boolean handleDictationKeyUp(int keyCode) {
+        if (nativeRecognizer != null) {
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK || keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
+                stopNativeVoice();
+            } else if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || keyCode == android.view.KeyEvent.KEYCODE_ENTER) {
+                finishNativeVoice();
+            }
+            return true;
+        }
         return mDictationPanel != null && mDictationPanel.onRemoteKeyUp(keyCode);
     }
 

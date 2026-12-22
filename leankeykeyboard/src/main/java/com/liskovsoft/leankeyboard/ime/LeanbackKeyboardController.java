@@ -299,7 +299,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
                 mContainer.dismissMiniKeyboard();
                 return;
             case LeanbackKeyboardView.KEYCODE_VOICE:
-                mContainer.startVoiceRecording();
+                mContainer.startNativeVoice();
                 return;
             case LeanbackKeyboardView.KEYCODE_CAPS_LOCK:
                 mContainer.onShiftDoubleClick(mContainer.isCapsLockOn());
@@ -731,6 +731,11 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public boolean onKeyUp(int keyCode, KeyEvent keyEvent) {
+        if (mLongPressHandled && isEnterKey(keyCode)) {
+            mLongPressHandled = false;
+            mKeyDownReceived = false;
+            return true;
+        }
         if (mContainer.isVoiceVisible()) {
             return mContainer.handleDictationKeyUp(getSimplifiedKey(keyCode));
         }
@@ -977,6 +982,11 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
         }
 
         public boolean onKeyUp(int keyCode, KeyEvent event) {
+            if (mLongPressHandled && isEnterKey(keyCode)) {
+                mLongPressHandled = false;
+                mKeyDownReceived = false;
+                return true;
+            }
             if (mContainer.isVoiceVisible()) {
                 return mContainer.handleDictationKeyUp(getSimplifiedKey(keyCode));
             }
