@@ -64,4 +64,6 @@
     <string name="show_launcher_icon_desc">Show launcher icon</string>
     <string name="enable_cyclic_navigation">Сyclic navigation</string>
     <string name="enable_cyclic_navigation_desc">Сyclic navigation through keyboard</string>
+    <string name="clipboard_paste_failed">Could not paste into this field. No automatic retry.</string>
+    <string name="clipboard_manual_paste">Use the clipboard key to paste into this field.</string>
 </resources>

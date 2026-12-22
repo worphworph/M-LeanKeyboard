@@ -165,12 +165,13 @@ public class LeanbackImeService extends KeyMapperImeService {
                 && variation!=InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD && variation!=InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
         return cls!=InputType.TYPE_CLASS_NUMBER || variation!=InputType.TYPE_NUMBER_VARIATION_PASSWORD;
     }
-    void copyHistoryText(String text) {
-        if (!isClipboardPanelAllowed() || !ClipboardHistory.valid(text)) return;
+    boolean copyHistoryText(String text) {
+        if (!isClipboardPanelAllowed() || !ClipboardHistory.valid(text)) return false;
         try {
             clipboardManager().setPrimaryClip(ClipData.newPlainText("",text));
-            clipboardHistory().record(text);
-        } catch(RuntimeException ignored) {}
+        } catch (RuntimeException ignored) { return false; }
+        try { clipboardHistory().record(text); } catch (RuntimeException ignored) {}
+        return true;
     }
 
     private ClipboardManager clipboardManager() {
@@ -299,19 +300,20 @@ public class LeanbackImeService extends KeyMapperImeService {
         }
     }
 
-    void pasteHistoryText(String text) {
-        if (!isClipboardHistoryAllowed() || !ClipboardHistory.valid(text)) return;
+    boolean pasteHistoryText(long generation, String text) {
+        if (generation != mEditorGeneration || !isClipboardHistoryAllowed() || !ClipboardHistory.valid(text)) return false;
         InputConnection connection = getCurrentInputConnection();
-        if (connection == null) return;
+        if (connection == null) return false;
         try {
-            if (connection.commitText(text, 1)) {
-                mEnterSpaceBeforeCommitting = false;
-                clearSuggestionsDelayed();
-                clipboardHistory().record(text);
-            }
+            if (!connection.commitText(text, 1)) return false;
         } catch (RuntimeException ignored) {
-            // Editor no longer available.
+            // An uncertain IME commit must not be retried automatically.
+            return false;
         }
+        mEnterSpaceBeforeCommitting = false;
+        clearSuggestionsDelayed();
+        try { clipboardHistory().record(text); } catch (RuntimeException ignored) {}
+        return true;
     }
 
     long editorGeneration() { return mEditorGeneration; }

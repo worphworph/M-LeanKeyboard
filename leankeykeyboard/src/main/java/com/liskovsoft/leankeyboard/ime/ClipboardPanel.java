@@ -18,6 +18,7 @@ final class ClipboardPanel extends LinearLayout {
     private final ClipboardHistory history;
     private final LeanbackImeService service;
     private final Runnable close;
+    private final long editorGeneration;
     private int selected;
     private int action;
     private boolean confirmClear;
@@ -27,6 +28,7 @@ final class ClipboardPanel extends LinearLayout {
         this.service = service;
         this.history = history;
         this.close = close;
+        this.editorGeneration = service.editorGeneration();
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER);
         setPadding(dp(22), dp(4), dp(22), dp(4));
@@ -108,7 +110,7 @@ final class ClipboardPanel extends LinearLayout {
     }
 
     boolean onRemoteKeyUp(int code) {
-        if (!service.isClipboardPanelAllowed()) {
+        if (editorGeneration != service.editorGeneration() || !service.isClipboardPanelAllowed()) {
             close.run();
             return true;
         }
@@ -145,9 +147,16 @@ final class ClipboardPanel extends LinearLayout {
                 }
                 ClipboardHistory.Entry entry = entries.get(Math.max(0, Math.min(selected, entries.size() - 1)));
                 if (action == 0) {
-                    close.run();
-                    if(service.isClipboardHistoryAllowed())service.pasteHistoryText(entry.text);
-                    else service.copyHistoryText(entry.text);
+                    // Commit against the active editor before disposing the overlay.
+                    if (service.isClipboardHistoryAllowed()) {
+                        if (service.pasteHistoryText(editorGeneration, entry.text)) close.run();
+                        else android.widget.Toast.makeText(service, R.string.clipboard_paste_failed, android.widget.Toast.LENGTH_LONG).show();
+                    } else {
+                        if (service.copyHistoryText(entry.text)) {
+                            close.run();
+                            android.widget.Toast.makeText(service, R.string.clipboard_manual_paste, android.widget.Toast.LENGTH_LONG).show();
+                        } else android.widget.Toast.makeText(service, R.string.clipboard_paste_failed, android.widget.Toast.LENGTH_LONG).show();
+                    }
                     return true;
                 } else if (action == 1) history.togglePin(entry.text);
                 else if (action == 2) history.remove(entry.text);
