@@ -443,7 +443,16 @@ public class LeanbackKeyboardContainer {
                 prevView.setFocus(-1, clicked);
             }
 
-            setSelectorToFocus(focus.rect, overestimateWidth, overestimateHeight, animate);
+            Rect selectorRect = focus.rect;
+            if (focus.type == KeyFocus.TYPE_COPY && focus.rect.height() > 0) {
+                // Match the circular/square focus used by the normal icon keys.
+                // Keep the actual button bounds unchanged for directional navigation.
+                int size = focus.rect.height();
+                int left = Math.round(focus.rect.exactCenterX() - size / 2f);
+                int top = Math.round(focus.rect.exactCenterY() - size / 2f);
+                selectorRect = new Rect(left, top, left + size, top + size);
+            }
+            setSelectorToFocus(selectorRect, overestimateWidth, overestimateHeight, animate);
             mCurrKeyInfo.set(focus);
         }
     }
