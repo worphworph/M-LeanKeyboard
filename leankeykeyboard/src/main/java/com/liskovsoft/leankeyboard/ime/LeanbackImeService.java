@@ -239,6 +239,27 @@ public class LeanbackImeService extends KeyMapperImeService {
         }
     }
 
+    private void deletePreviousWord(InputConnection connection) {
+        try {
+            if (!isClipboardHistoryAllowed()) {
+                // Do not extract password or unsupported terminal contents.
+                connection.deleteSurroundingText(1, 0);
+                return;
+            }
+            CharSequence selected = connection.getSelectedText(0);
+            if (selected != null && selected.length() > 0) {
+                connection.commitText("", 1);
+                return;
+            }
+            CharSequence before = connection.getTextBeforeCursor(1024, 0);
+            if (before == null) return;
+            int count = WordDeleteRange.charsToDelete(before);
+            if (count > 0) connection.deleteSurroundingText(count, 0);
+        } catch (RuntimeException ignored) {
+            // Unsupported editor: no blind retry or extra deletion.
+        }
+    }
+
     boolean copySelectedText() {
         try {
             InputConnection connection = getCurrentInputConnection();
@@ -339,6 +360,12 @@ public class LeanbackImeService extends KeyMapperImeService {
                     if (keyCode == LeanbackKeyboardView.ASCII_PERIOD) {
                         mEnterSpaceBeforeCommitting = true;
                     }
+                    break;
+                case InputListener.ENTRY_TYPE_BACKSPACE_WORD:
+                    clearSuggestionsDelayed();
+                    deletePreviousWord(connection);
+                    mEnterSpaceBeforeCommitting = false;
+                    updateSuggestions = true;
                     break;
                 case InputListener.ENTRY_TYPE_BACKSPACE:
                     clearSuggestionsDelayed();

@@ -212,7 +212,11 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
 
     private void fakeLongClickDown() {
         LeanbackKeyboardContainer container = mContainer;
-        container.onKeyLongPress();
+        if (container.getCurrKeyCode() == LeanbackKeyboardView.KEYCODE_DELETE) {
+            mInputListener.onEntry(InputListener.ENTRY_TYPE_BACKSPACE_WORD, 0, null);
+        } else {
+            container.onKeyLongPress();
+        }
         container.setTouchState(LeanbackKeyboardContainer.TOUCH_STATE_CLICK);
     }
 
@@ -432,7 +436,13 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
 
     private boolean handleKeyLongPress(int keyCode) {
         if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible() || mContainer.isSelectionOpen()) return true;
-        mLongPressHandled = isEnterKey(keyCode) && mContainer.onKeyLongPress();
+        if (isEnterKey(keyCode) && mContainer.getCurrKeyCode() == LeanbackKeyboardView.KEYCODE_DELETE) {
+            if (!mLongPressHandled) mInputListener.onEntry(InputListener.ENTRY_TYPE_BACKSPACE_WORD, 0, null);
+            mLongPressHandled = true;
+            mContainer.setTouchState(LeanbackKeyboardContainer.TOUCH_STATE_NO_TOUCH);
+        } else {
+            mLongPressHandled = isEnterKey(keyCode) && mContainer.onKeyLongPress();
+        }
 
         if (mContainer.isMiniKeyboardOnScreen()) {
             Log.d(TAG, "mini keyboard shown after long press");
@@ -566,7 +576,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
      * @return key down is handled
      */
     private boolean isKeyHandledOnKeyDown(int currKeyCode) {
-        return currKeyCode == LeanbackKeyboardView.KEYCODE_DELETE || currKeyCode == LeanbackKeyboardView.KEYCODE_LEFT || currKeyCode == LeanbackKeyboardView.KEYCODE_RIGHT;
+        return currKeyCode == LeanbackKeyboardView.KEYCODE_LEFT || currKeyCode == LeanbackKeyboardView.KEYCODE_RIGHT;
     }
 
     private void moveSelectorToPoint(float x, float y) {
@@ -939,6 +949,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     public interface InputListener {
         int ENTRY_TYPE_ACTION = 5;
         int ENTRY_TYPE_BACKSPACE = 1;
+        int ENTRY_TYPE_BACKSPACE_WORD = 9;
         int ENTRY_TYPE_DISMISS = 7;
         int ENTRY_TYPE_LEFT = 3;
         int ENTRY_TYPE_RIGHT = 4;
