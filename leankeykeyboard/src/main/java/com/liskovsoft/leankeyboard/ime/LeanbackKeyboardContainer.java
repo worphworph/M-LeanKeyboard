@@ -1247,6 +1247,7 @@ public class LeanbackKeyboardContainer {
     }
 
     public void closeDictation() {
+        closeSelection(false);
         stopNativeVoice();
         RelayPanel panel = mDictationPanel;
         if (panel == null) return;
@@ -1348,6 +1349,52 @@ public class LeanbackKeyboardContainer {
 
     public void onLangKeyClick() {
         switchToNextKeyboard();
+    }
+
+    private boolean mSelecting;
+
+    public boolean isSelectionOpen() { return mSelecting; }
+
+    public void startSelection() {
+        if (mSelecting || isVoiceVisible() || isClipboardPanelOpen()) return;
+        if (!mContext.beginTextSelection()) {
+            android.widget.Toast.makeText(mContext, R.string.select_unavailable, android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        mSelecting = true;
+        android.widget.Toast.makeText(mContext, R.string.select_instructions, android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    public boolean handleSelectionKeyDown(int code) {
+        if (!mSelecting) return false;
+        if (code == android.view.KeyEvent.KEYCODE_DPAD_LEFT || code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if (!mContext.extendTextSelection(code == android.view.KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1)) {
+                // Leave the existing selection untouched; key-up remains in this mode until OK/Back.
+                android.widget.Toast.makeText(mContext, R.string.select_unavailable, android.widget.Toast.LENGTH_SHORT).show();
+            }
+        }
+        return true;
+    }
+
+    public boolean handleSelectionKeyUp(int code) {
+        if (!mSelecting) return false;
+        if (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) {
+            closeSelection(true);
+        } else if (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER) {
+            closeSelection(false);
+            if (mCopyButton.getVisibility() == View.VISIBLE) {
+                offsetRect(mRect, mCopyButton);
+                configureFocus(mTempKeyInfo, mRect, 0, KeyFocus.TYPE_COPY);
+                setKbFocus(mTempKeyInfo, true, false);
+            }
+        }
+        return true;
+    }
+
+    public void closeSelection(boolean cancel) {
+        if (!mSelecting) return;
+        mSelecting = false;
+        mContext.endTextSelection(cancel);
     }
 
     public void onCopyClick() {

@@ -301,6 +301,9 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
             case LeanbackKeyboardView.KEYCODE_VOICE:
                 mContainer.startNativeVoice();
                 return;
+            case LeanbackKeyboardView.KEYCODE_SELECT:
+                mContainer.startSelection();
+                return;
             case LeanbackKeyboardView.KEYCODE_CAPS_LOCK:
                 mContainer.onShiftDoubleClick(mContainer.isCapsLockOn());
                 return;
@@ -361,7 +364,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
 
     private boolean handleKeyDownEvent(int keyCode, int eventRepeatCount) {
         keyCode = getSimplifiedKey(keyCode);
-        if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible()) return true;
+        if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible() || mContainer.isSelectionOpen()) return true;
         boolean handled;
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             mContainer.cancelVoiceRecording();
@@ -428,7 +431,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     private boolean handleKeyLongPress(int keyCode) {
-        if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible()) return true;
+        if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible() || mContainer.isSelectionOpen()) return true;
         mLongPressHandled = isEnterKey(keyCode) && mContainer.onKeyLongPress();
 
         if (mContainer.isMiniKeyboardOnScreen()) {
@@ -661,7 +664,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
     
     public boolean onGenericMotionEvent(MotionEvent event) {
-        if (mContainer != null && (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible())) return true;
+        if (mContainer != null && (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible() || mContainer.isSelectionOpen())) return true;
         return mSpaceTracker != null && mContext != null && mContext.isInputViewShown() && mSpaceTracker.onGenericMotionEvent(event);
     }
 
@@ -673,7 +676,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
      */
     @Override
     public boolean onHover(View view, MotionEvent event) {
-        if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible()) return true;
+        if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible() || mContainer.isSelectionOpen()) return true;
         boolean handled = false;
         if (event.getAction() == MotionEvent.ACTION_HOVER_MOVE) {
             PointF pos = getRelativePosition(mContainer.getView(), event);
@@ -691,7 +694,8 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
      * @return is event handled
      */
     public boolean onKeyDown(int keyCode, @NonNull KeyEvent event) {
-        if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible()) return true;
+        if (mContainer.isSelectionOpen()) return mContainer.handleSelectionKeyDown(getSimplifiedKey(keyCode));
+        if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible() || mContainer.isSelectionOpen()) return true;
         //greater than zero means it is a physical keyboard.
         //we also want to hide the view if it's a glyph (for example, not physical volume-up key)
         //if (event.getDeviceId() > 0 && event.isPrintingKey()) onPhysicalKeyboardKeyPressed();
@@ -731,6 +735,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public boolean onKeyUp(int keyCode, KeyEvent keyEvent) {
+        if (mContainer.isSelectionOpen()) return mContainer.handleSelectionKeyUp(getSimplifiedKey(keyCode));
         if (mLongPressHandled && isEnterKey(keyCode)) {
             mLongPressHandled = false;
             mKeyDownReceived = false;
@@ -762,6 +767,8 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
             return handleKeyUpEvent(keyCode, keyEvent.getEventTime());
         }
     }
+
+    public boolean isSelectionOpen() { return mContainer != null && mContainer.isSelectionOpen(); }
 
     public boolean isDictationOpen() {
         return mContainer != null && mContainer.isVoiceVisible();
@@ -819,7 +826,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
 
     @Override
     public boolean onTouch(View view, MotionEvent event) {
-        if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible()) return true;
+        if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible() || mContainer.isSelectionOpen()) return true;
         Object tag = view.getTag();
         boolean isEnterKey = TAG_GO.equals(tag);
         switch (event.getAction()) {
@@ -964,7 +971,8 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
         }
 
         public boolean onKeyDown(int keyCode, KeyEvent event) {
-            if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible()) return true;
+            if (mContainer.isSelectionOpen()) return mContainer.handleSelectionKeyDown(getSimplifiedKey(keyCode));
+            if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible() || mContainer.isSelectionOpen()) return true;
             if (isEnterKey(keyCode)) {
                 mKeyDownReceived = true;
                 if (event.getRepeatCount() == 0) {
@@ -982,6 +990,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
         }
 
         public boolean onKeyUp(int keyCode, KeyEvent event) {
+            if (mContainer.isSelectionOpen()) return mContainer.handleSelectionKeyUp(getSimplifiedKey(keyCode));
             if (mLongPressHandled && isEnterKey(keyCode)) {
                 mLongPressHandled = false;
                 mKeyDownReceived = false;

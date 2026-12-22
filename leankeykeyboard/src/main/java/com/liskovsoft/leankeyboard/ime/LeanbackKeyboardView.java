@@ -48,6 +48,7 @@ public class LeanbackKeyboardView extends FrameLayout {
     public static final int KEYCODE_VOICE = -7;
     public static final int KEYCODE_LANG_TOGGLE = -9;
     public static final int KEYCODE_CLIPBOARD = -10;
+    public static final int KEYCODE_SELECT = -11;
     public static final int NOT_A_KEY = -1;
     public static final int SHIFT_LOCKED = 2;
     public static final int SHIFT_OFF = 0;
@@ -238,7 +239,7 @@ public class LeanbackKeyboardView extends FrameLayout {
                 // space fix for large interface
                 float gap = getResources().getDimension(R.dimen.keyboard_horizontal_gap);
                 float gapDelta = (gap * 1.3f) - gap;
-                iconWidth -= gapDelta * (ASCII_PERIOD_LEN - 1);
+                iconWidth -= gapDelta * (hasSelectionKey() ? ASCII_PERIOD_LEN - 2 : ASCII_PERIOD_LEN - 1);
             }
 
             int dx = (key.width - padding.left - padding.right - iconWidth) / 2 + padding.left;
@@ -388,6 +389,28 @@ public class LeanbackKeyboardView extends FrameLayout {
      * @return index of the key
      */
     public int getNearestIndex(final float x, final float y) {
+        // The selection-enabled layouts have a shorter space; use real key geometry,
+        // rather than the legacy fixed five-column space mapping.
+        if (hasSelectionKey()) {
+            float px = x - getPaddingLeft(), py = y - getPaddingTop();
+            int nearest = 0;
+            double best = Double.MAX_VALUE, bestCenter = Double.MAX_VALUE;
+            for (int i = 0; i < mKeys.length; i++) {
+                Key key = mKeys[i].key;
+                float dx = Math.max(0, Math.max(key.x - px, px - (key.x + key.width)));
+                float dy = Math.max(0, Math.max(key.y - py, py - (key.y + key.height)));
+                double score = dx * dx + dy * dy;
+                double centerX = px - key.x - key.width / 2.0;
+                double centerY = py - key.y - key.height / 2.0;
+                double center = centerX * centerX + centerY * centerY;
+                if (score < best || (score == best && center < bestCenter)) {
+                    best = score;
+                    bestCenter = center;
+                    nearest = i;
+                }
+            }
+            return nearest;
+        }
         int result;
         if (mKeys != null && mKeys.length != 0) {
             float paddingLeft = (float) getPaddingLeft();
@@ -443,6 +466,15 @@ public class LeanbackKeyboardView extends FrameLayout {
         }
 
         return result;
+    }
+
+    private boolean hasSelectionKey() {
+        if (mKeys == null) return false;
+        for (KeyHolder holder : mKeys) {
+            if (holder.key.codes != null && holder.key.codes.length > 0
+                    && holder.key.codes[0] == KEYCODE_SELECT) return true;
+        }
+        return false;
     }
 
     public int getRowCount() {

@@ -182,6 +182,63 @@ public class LeanbackImeService extends KeyMapperImeService {
                 && description.getExtras().getBoolean("android.content.extra.IS_SENSITIVE", false);
     }
 
+    private long selectionGeneration = -1;
+    private int selectionAnchor, selectionEdge, selectionOriginalStart, selectionOriginalEnd;
+
+    private android.view.inputmethod.ExtractedText selectionSnapshot() {
+        if (!canDictate()) return null;
+        InputConnection connection = getCurrentInputConnection();
+        if (connection == null) return null;
+        android.view.inputmethod.ExtractedTextRequest request = new android.view.inputmethod.ExtractedTextRequest();
+        request.hintMaxChars = 4096;
+        try {
+            android.view.inputmethod.ExtractedText result = connection.getExtractedText(request, 0);
+            if (result == null || result.text == null || result.startOffset < 0
+                    || result.partialStartOffset >= 0 || result.selectionStart < 0 || result.selectionEnd < 0
+                    || result.selectionStart > result.text.length() || result.selectionEnd > result.text.length()) return null;
+            return result;
+        } catch (RuntimeException e) { return null; }
+    }
+
+    boolean beginTextSelection() {
+        android.view.inputmethod.ExtractedText text = selectionSnapshot();
+        if (text == null) return false;
+        selectionGeneration = mEditorGeneration;
+        selectionAnchor = selectionOriginalStart = text.startOffset + text.selectionStart;
+        selectionEdge = selectionOriginalEnd = text.startOffset + text.selectionEnd;
+        return true;
+    }
+
+    boolean extendTextSelection(int direction) {
+        if (selectionGeneration != mEditorGeneration || (direction != -1 && direction != 1)) return false;
+        android.view.inputmethod.ExtractedText text = selectionSnapshot();
+        if (text == null) return false;
+        int start = text.startOffset + text.selectionStart, end = text.startOffset + text.selectionEnd;
+        if (Math.min(start, end) != Math.min(selectionAnchor, selectionEdge)
+                || Math.max(start, end) != Math.max(selectionAnchor, selectionEdge)) return false;
+        int index = selectionEdge - text.startOffset;
+        if (index < 0 || index > text.text.length()) return false;
+        if (direction < 0 && index == 0 || direction > 0 && index == text.text.length()) return true;
+        int next = text.startOffset + Character.offsetByCodePoints(text.text, index, direction);
+        InputConnection connection = getCurrentInputConnection();
+        try {
+            if (connection == null || !connection.setSelection(Math.min(selectionAnchor, next), Math.max(selectionAnchor, next))) return false;
+            selectionEdge = next;
+            return true;
+        } catch (RuntimeException e) { return false; }
+    }
+
+    void endTextSelection(boolean cancel) {
+        boolean current = selectionGeneration == mEditorGeneration && canDictate();
+        selectionGeneration = -1;
+        if (current && cancel) {
+            InputConnection connection = getCurrentInputConnection();
+            try {
+                if (connection != null) connection.setSelection(selectionOriginalStart, selectionOriginalEnd);
+            } catch (RuntimeException ignored) {}
+        }
+    }
+
     boolean copySelectedText() {
         try {
             InputConnection connection = getCurrentInputConnection();
@@ -492,7 +549,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         //keyCode = mapEscToBack(keyCode);
 
         // Hide keyboard on ESC key: https://github.com/yuliskov/SmartYouTubeTV/issues/142
-        if (keyCode == KeyEvent.KEYCODE_ESCAPE && !mKeyboardController.isClipboardPanelOpen() && !mKeyboardController.isDictationOpen()) {
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE && !mKeyboardController.isClipboardPanelOpen() && !mKeyboardController.isDictationOpen() && !mKeyboardController.isSelectionOpen()) {
             hideIme();
             return true;
         }
