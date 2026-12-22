@@ -4,7 +4,5 @@
         <Key android:codes="122" android:keyLabel="z" />
         <Key android:codes="378" android:keyLabel="ź" />
         <Key android:codes="380" android:keyLabel="ż" />
-        <Key android:codes="377" android:keyLabel="Ź" />
-        <Key android:codes="379" android:keyLabel="Ż" />
     </Row>
 </Keyboard>

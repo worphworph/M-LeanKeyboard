@@ -3,6 +3,5 @@
     <Row>
         <Key android:codes="99" android:keyLabel="c" />
         <Key android:codes="263" android:keyLabel="ć" />
-        <Key android:codes="262" android:keyLabel="Ć" />
     </Row>
 </Keyboard>
