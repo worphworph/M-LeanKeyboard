@@ -262,6 +262,25 @@ public class LeanbackImeService extends KeyMapperImeService {
         }
     }
 
+    private void deleteCurrentLine(InputConnection connection) {
+        try {
+            if (!isClipboardHistoryAllowed()) return;
+            CharSequence selected = connection.getSelectedText(0);
+            if (selected != null && selected.length() > 0) return;
+            CharSequence before = connection.getTextBeforeCursor(4096, 0);
+            CharSequence after = connection.getTextAfterCursor(4096, 0);
+            if (before == null || after == null) return;
+            int left = WordDeleteRange.lineBefore(before);
+            int right = WordDeleteRange.lineAfter(after);
+            // Avoid claiming a complete line when the window was truncated.
+            if ((left == 4096 && before.length() == 4096)
+                    || (right == 4096 && after.length() == 4096)) return;
+            if (left > 0 || right > 0) connection.deleteSurroundingText(left, right);
+        } catch (RuntimeException ignored) {
+            // Unsupported editor: do not retry or delete blindly.
+        }
+    }
+
     boolean copySelectedText() {
         try {
             InputConnection connection = getCurrentInputConnection();
@@ -394,6 +413,12 @@ public class LeanbackImeService extends KeyMapperImeService {
                     if (keyCode == LeanbackKeyboardView.ASCII_PERIOD) {
                         mEnterSpaceBeforeCommitting = true;
                     }
+                    break;
+                case InputListener.ENTRY_TYPE_BACKSPACE_LINE:
+                    clearSuggestionsDelayed();
+                    deleteCurrentLine(connection);
+                    mEnterSpaceBeforeCommitting = false;
+                    updateSuggestions = true;
                     break;
                 case InputListener.ENTRY_TYPE_BACKSPACE_WORD:
                     clearSuggestionsDelayed();

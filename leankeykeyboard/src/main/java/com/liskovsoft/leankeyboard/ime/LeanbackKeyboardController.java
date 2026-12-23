@@ -43,6 +43,8 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     private LeanbackKeyboardContainer.KeyFocus mKeyDownKeyFocus;
     private boolean mKeyDownReceived;
     private boolean mLongPressHandled;
+    private final BackspaceHold mBackspaceHold = new BackspaceHold();
+    private long mBackspaceDownTime = -1;
     private int mMoveCount;
     private OnLayoutChangeListener mOnLayoutChangeListener;
     public float mResizeSquareDistance;
@@ -704,6 +706,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
      * @return is event handled
      */
     public boolean onKeyDown(int keyCode, @NonNull KeyEvent event) {
+        if (handleProgressiveBackspaceDown(keyCode, event)) return true;
         if (mContainer.isSelectionOpen()) return mContainer.handleSelectionKeyDown(getSimplifiedKey(keyCode));
         if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible() || mContainer.isSelectionOpen()) return true;
         //greater than zero means it is a physical keyboard.
@@ -726,6 +729,64 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
         }
     }
 
+    // Track only the physical OK/Enter gesture on the on-screen Backspace key.
+    // No delayed deletion after a release, lost focus, or editor change.
+    private boolean backspaceFocusValid() {
+        return mContext.isInputViewShown()
+                && !mContainer.isClipboardPanelOpen() && !mContainer.isVoiceVisible()
+                && !mContainer.isSelectionOpen()
+                && mContainer.getCurrKeyCode() == LeanbackKeyboardView.KEYCODE_DELETE;
+    }
+
+    private boolean handleProgressiveBackspaceDown(int keyCode, KeyEvent event) {
+        if (!isEnterKey(keyCode)) {
+            cancelProgressiveBackspace();
+            return false;
+        }
+        if (event.getRepeatCount() == 0) {
+            cancelProgressiveBackspace();
+            if (!backspaceFocusValid()) return false;
+            mBackspaceDownTime = event.getDownTime();
+            mBackspaceHold.start();
+            mKeyDownReceived = false;
+            mKeyDownKeyFocus = null;
+            mContainer.setTouchState(LeanbackKeyboardContainer.TOUCH_STATE_CLICK);
+            return true;
+        }
+        if (mBackspaceDownTime != event.getDownTime()) return false;
+        if (backspaceFocusValid()) emitBackspaceStages(event.getEventTime() - mBackspaceDownTime, false);
+        else cancelProgressiveBackspace();
+        return true;
+    }
+
+    private boolean handleProgressiveBackspaceUp(int keyCode, KeyEvent event) {
+        if (!isEnterKey(keyCode) || mBackspaceDownTime != event.getDownTime()) return false;
+        if (!event.isCanceled() && backspaceFocusValid()) {
+            emitBackspaceStages(event.getEventTime() - mBackspaceDownTime, true);
+        }
+        cancelProgressiveBackspace();
+        mContainer.setTouchState(LeanbackKeyboardContainer.TOUCH_STATE_NO_TOUCH);
+        return true;
+    }
+
+    private void emitBackspaceStages(long elapsed, boolean release) {
+        int stages = mBackspaceHold.advance(elapsed, release);
+        if ((stages & BackspaceHold.CHARACTER) != 0) {
+            mInputListener.onEntry(InputListener.ENTRY_TYPE_BACKSPACE, 0, null);
+        }
+        if ((stages & BackspaceHold.WORD) != 0) {
+            mInputListener.onEntry(InputListener.ENTRY_TYPE_BACKSPACE_WORD, 0, null);
+        }
+        if ((stages & BackspaceHold.LINE) != 0 && backspaceFocusValid()) {
+            mInputListener.onEntry(InputListener.ENTRY_TYPE_BACKSPACE_LINE, 0, null);
+        }
+    }
+
+    private void cancelProgressiveBackspace() {
+        mBackspaceDownTime = -1;
+        mBackspaceHold.cancel();
+    }
+
     private void onPhysicalKeyboardKeyPressed() {
         EditorInfo editorInfo = mContext.getCurrentInputEditorInfo();
         mLastEditorIdPhysicalKeyboardWasUsed = editorInfo == null ? 0 : editorInfo.fieldId;
@@ -745,6 +806,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public boolean onKeyUp(int keyCode, KeyEvent keyEvent) {
+        if (handleProgressiveBackspaceUp(keyCode, keyEvent)) return true;
         if (mContainer.isSelectionOpen()) return mContainer.handleSelectionKeyUp(getSimplifiedKey(keyCode));
         if (mLongPressHandled && isEnterKey(keyCode)) {
             mLongPressHandled = false;
@@ -785,6 +847,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public void closeDictation() {
+        cancelProgressiveBackspace();
         if (mContainer != null) mContainer.closeDictation();
         mLongPressHandled = false;
         mKeyDownReceived = false;
@@ -796,6 +859,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public void closeClipboardPanel() {
+        cancelProgressiveBackspace();
         if (mContainer != null) mContainer.closeClipboardPanel();
         mLongPressHandled = false;
         mKeyDownReceived = false;
@@ -803,6 +867,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public void onStartInput(EditorInfo info) {
+        cancelProgressiveBackspace();
         if (mContainer != null) {
             mContainer.onStartInput(info);
             initInputView();
@@ -825,6 +890,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public void onStartInputView() {
+        cancelProgressiveBackspace();
         mKeyDownReceived = false;
 
         if (mContainer != null) {
@@ -899,6 +965,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public void prepareForHide() {
+        cancelProgressiveBackspace();
         if (mContainer != null) mContainer.prepareForHide();
         mKeyDownReceived = false;
         mLongPressHandled = false;
@@ -950,6 +1017,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
         int ENTRY_TYPE_ACTION = 5;
         int ENTRY_TYPE_BACKSPACE = 1;
         int ENTRY_TYPE_BACKSPACE_WORD = 9;
+        int ENTRY_TYPE_BACKSPACE_LINE = 10;
         int ENTRY_TYPE_DISMISS = 7;
         int ENTRY_TYPE_LEFT = 3;
         int ENTRY_TYPE_RIGHT = 4;
