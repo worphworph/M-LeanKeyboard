@@ -24,6 +24,7 @@ import android.os.Build;
 import android.text.InputType;
 import android.text.TextUtils;
 import androidx.core.text.BidiFormatter;
+import com.liskovsoft.leankeykeyboard.R;
 import com.liskovsoft.leankeyboard.ime.LeanbackKeyboardController.InputListener;
 import com.liskovsoft.leankeyboard.utils.LeanKeyPreferences;
 
