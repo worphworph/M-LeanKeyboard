@@ -45,6 +45,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     private boolean mLongPressHandled;
     private final BackspaceHold mBackspaceHold = new BackspaceHold();
     private long mBackspaceDownTime = -1;
+    private final ClipboardPressGate mClipboardPress = new ClipboardPressGate();
     private int mMoveCount;
     private OnLayoutChangeListener mOnLayoutChangeListener;
     public float mResizeSquareDistance;
@@ -706,6 +707,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
      * @return is event handled
      */
     public boolean onKeyDown(int keyCode, @NonNull KeyEvent event) {
+        if (handleClipboardGestureDown(keyCode, event)) return true;
         if (handleProgressiveBackspaceDown(keyCode, event)) return true;
         if (mContainer.isSelectionOpen()) return mContainer.handleSelectionKeyDown(getSimplifiedKey(keyCode));
         if (mContainer.isClipboardPanelOpen() || mContainer.isVoiceVisible() || mContainer.isSelectionOpen()) return true;
@@ -727,6 +729,58 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
 
             return handleKeyDownEvent(keyCode, event.getRepeatCount());
         }
+    }
+
+    // The release that opens clipboard history must never be interpreted as Paste.
+    private boolean clipboardKeyFocused() {
+        return mContext.isInputViewShown() && !mContainer.isClipboardPanelOpen()
+                && !mContainer.isVoiceVisible() && !mContainer.isSelectionOpen()
+                && mContainer.getCurrFocus().type == KeyFocus.TYPE_MAIN
+                && mContainer.getCurrKeyCode() == LeanbackKeyboardView.KEYCODE_CLIPBOARD;
+    }
+
+    private boolean handleClipboardGestureDown(int keyCode, KeyEvent event) {
+        if (!isEnterKey(keyCode)) {
+            mClipboardPress.cancelKey();
+            return false;
+        }
+        if (mContainer.isClipboardPanelOpen()) {
+            if (event.getRepeatCount() == 0) mClipboardPress.panelDown(event.getDownTime());
+            return true;
+        }
+        if (event.getRepeatCount() == 0) {
+            mClipboardPress.cancelKey();
+            if (!clipboardKeyFocused()) return false;
+            mClipboardPress.keyDown(event.getDownTime());
+            mKeyDownReceived = false;
+            mLongPressHandled = false;
+            mKeyDownKeyFocus = null;
+            mContainer.setTouchState(LeanbackKeyboardContainer.TOUCH_STATE_CLICK);
+            return true;
+        }
+        return mClipboardPress.isKeyDown(event.getDownTime());
+    }
+
+    private boolean handleClipboardGestureUp(int keyCode, KeyEvent event) {
+        if (!isEnterKey(keyCode)) return false;
+        if (mClipboardPress.isKeyDown(event.getDownTime())) {
+            int action = mClipboardPress.keyUp(event.getDownTime(), event.getEventTime(),
+                    event.isCanceled() || !clipboardKeyFocused());
+            mContainer.setTouchState(LeanbackKeyboardContainer.TOUCH_STATE_NO_TOUCH);
+            if (action == ClipboardPressGate.OPEN) {
+                mContainer.onKeyLongPress();
+            } else if (action == ClipboardPressGate.PASTE) {
+                mContainer.onClipboardClick(mInputListener);
+            }
+            return true;
+        }
+        if (mContainer.isClipboardPanelOpen()) {
+            if (mClipboardPress.panelUp(event.getDownTime(), event.isCanceled())) {
+                mContainer.handleClipboardPanelKeyUp(getSimplifiedKey(keyCode));
+            }
+            return true;
+        }
+        return false;
     }
 
     // Track only the physical OK/Enter gesture on the on-screen Backspace key.
@@ -806,6 +860,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public boolean onKeyUp(int keyCode, KeyEvent keyEvent) {
+        if (handleClipboardGestureUp(keyCode, keyEvent)) return true;
         if (handleProgressiveBackspaceUp(keyCode, keyEvent)) return true;
         if (mContainer.isSelectionOpen()) return mContainer.handleSelectionKeyUp(getSimplifiedKey(keyCode));
         if (mLongPressHandled && isEnterKey(keyCode)) {
@@ -847,6 +902,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public void closeDictation() {
+        mClipboardPress.reset();
         cancelProgressiveBackspace();
         if (mContainer != null) mContainer.closeDictation();
         mLongPressHandled = false;
@@ -859,6 +915,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public void closeClipboardPanel() {
+        mClipboardPress.reset();
         cancelProgressiveBackspace();
         if (mContainer != null) mContainer.closeClipboardPanel();
         mLongPressHandled = false;
@@ -867,6 +924,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public void onStartInput(EditorInfo info) {
+        mClipboardPress.reset();
         cancelProgressiveBackspace();
         if (mContainer != null) {
             mContainer.onStartInput(info);
@@ -890,6 +948,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public void onStartInputView() {
+        mClipboardPress.reset();
         cancelProgressiveBackspace();
         mKeyDownReceived = false;
 
@@ -965,6 +1024,7 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
     }
 
     public void prepareForHide() {
+        mClipboardPress.reset();
         cancelProgressiveBackspace();
         if (mContainer != null) mContainer.prepareForHide();
         mKeyDownReceived = false;
