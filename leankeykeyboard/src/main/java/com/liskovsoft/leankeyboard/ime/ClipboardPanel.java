@@ -14,8 +14,7 @@ import java.util.List;
 
 /** Modal local history overlay. DPAD events are routed by the keyboard controller. */
 final class ClipboardPanel extends LinearLayout {
-    private static final int COLUMNS = 3;
-    private static final int VISIBLE_ROWS = 2;
+    private static final int VISIBLE_ROWS = 5;
     private final ClipboardHistory history;
     private final LeanbackImeService service;
     private final Runnable close;
@@ -94,29 +93,20 @@ final class ClipboardPanel extends LinearLayout {
             addView(empty, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
             action = 7;
         } else {
-            int start = ClipboardGridWindow.firstVisible(selected, entries.size(), COLUMNS, VISIBLE_ROWS);
-            for (int r = 0; r < VISIBLE_ROWS; r++) {
-                LinearLayout gridRow = new LinearLayout(getContext());
-                gridRow.setOrientation(HORIZONTAL);
-                addView(gridRow, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
-                for (int col = 0; col < COLUMNS; col++) {
-                    int index = start + r * COLUMNS + col;
-                    LayoutParams tileParams = new LayoutParams(0, LayoutParams.MATCH_PARENT, 1);
-                    tileParams.setMargins(dp(3), dp(3), dp(3), dp(3));
-                    if (index >= entries.size()) {
-                        gridRow.addView(new android.view.View(getContext()), tileParams);
-                        continue;
-                    }
+            int start = Math.max(0, Math.min(selected - 2, entries.size() - VISIBLE_ROWS));
+            for (int i = 0; i < VISIBLE_ROWS; i++) {
+                int index = start + i;
+                LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
+                params.setMargins(dp(3), dp(1), dp(3), dp(1));
+                if (index < entries.size()) {
                     ClipboardHistory.Entry entry = entries.get(index);
-                    String preview = entry.text.replace("\r\n", "\n").replace('\r', '\n');
-                    TextView tile = text((entry.pinned ? "★  " : "") + (index + 1) + ".  " + preview, 14, index == selected);
-                    tile.setSingleLine(false);
-                    tile.setMaxLines(3);
-                    tile.setEllipsize(TextUtils.TruncateAt.END);
-                    tile.setGravity(Gravity.TOP | Gravity.START);
-                    tile.setPadding(dp(8), dp(4), dp(8), dp(3));
-                    tile.setIncludeFontPadding(false);
-                    gridRow.addView(tile, tileParams);
+                    String preview = entry.text.replace('\r', ' ').replace('\n', ' ');
+                    TextView item = text((entry.pinned ? "★  " : "") + (index + 1) + ".  " + preview, 14, index == selected);
+                    item.setIncludeFontPadding(false);
+                    item.setPadding(dp(10), 0, dp(10), 0);
+                    addView(item, params);
+                } else {
+                    addView(new android.view.View(getContext()), params);
                 }
             }
         }
