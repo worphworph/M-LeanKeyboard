@@ -1,4 +1,4 @@
-name: M-LeanKeyboard APK (m8 verified release)
+name: M-LeanKeyboard APK (m9 verified release)
 on:
   workflow_dispatch:
   push:
@@ -67,7 +67,7 @@ jobs:
           set -euo pipefail
           apk=dist/M-LeanKeyboard.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | tee /tmp/apk-badging.txt
-          grep -F "package: name='com.worphworph.mleankeyboard' versionCode='212' versionName='6.1.35-m8'" /tmp/apk-badging.txt
+          grep -F "package: name='com.worphworph.mleankeyboard' versionCode='213' versionName='6.1.35-m9'" /tmp/apk-badging.txt
           if grep -q "^application-debuggable" /tmp/apk-badging.txt; then exit 1; fi
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/apk-cert.txt
           grep -Fx 'Signer #1 certificate SHA-256 digest: 816d1521e95747184c0fe86373a636983e5649c82c3ca28e2827cddf3d7a68a5' /tmp/apk-cert.txt

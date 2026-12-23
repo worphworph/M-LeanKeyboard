@@ -14,7 +14,8 @@ import java.util.List;
 
 /** Modal local history overlay. DPAD events are routed by the keyboard controller. */
 final class ClipboardPanel extends LinearLayout {
-    private static final int VISIBLE_ROWS = 3;
+    private static final int COLUMNS = 3;
+    private static final int VISIBLE_ROWS = 2;
     private final ClipboardHistory history;
     private final LeanbackImeService service;
     private final Runnable close;
@@ -31,7 +32,7 @@ final class ClipboardPanel extends LinearLayout {
         this.editorGeneration = service.editorGeneration();
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER);
-        setPadding(dp(22), dp(4), dp(22), dp(4));
+        setPadding(dp(8), dp(2), dp(8), dp(2));
         setBackgroundColor(ContextCompat.getColor(service, R.color.keyboard_background));
         setClickable(true);
         render();
@@ -74,10 +75,12 @@ final class ClipboardPanel extends LinearLayout {
         removeAllViews();
         List<ClipboardHistory.Entry> entries = orderedEntries();
         selected = Math.max(0, Math.min(selected, entries.size() - 1));
-        TextView title = text(getResources().getString(R.string.clipboard_title) + "  •  " + entries.size(), 17, false);
+        TextView title = text(getResources().getString(R.string.clipboard_title) + "  •  " + entries.size(), 15, false);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
-        addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+        title.setBackgroundColor(Color.TRANSPARENT);
+        title.setIncludeFontPadding(false);
+        addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, dp(22)));
         if (confirmClear) {
             row(getResources().getString(R.string.clipboard_confirm_clear), false);
             row(getResources().getString(action == 0 ? R.string.clipboard_cancel : R.string.clipboard_clear_all), true);
@@ -85,19 +88,36 @@ final class ClipboardPanel extends LinearLayout {
             return;
         }
         if (entries.isEmpty()) {
-            row(getResources().getString(R.string.clipboard_empty), false);
-            row("", false);
-            row("", false);
+            TextView empty = text(getResources().getString(R.string.clipboard_empty), 15, false);
+            empty.setGravity(Gravity.CENTER);
+            empty.setBackgroundColor(Color.TRANSPARENT);
+            addView(empty, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
             action = 7;
         } else {
-            int start = Math.max(0, Math.min(selected - 1, entries.size() - VISIBLE_ROWS));
-            for (int i = 0; i < VISIBLE_ROWS; i++) {
-                int index = start + i;
-                if (index < entries.size()) {
+            int start = ClipboardGridWindow.firstVisible(selected, entries.size(), COLUMNS, VISIBLE_ROWS);
+            for (int r = 0; r < VISIBLE_ROWS; r++) {
+                LinearLayout gridRow = new LinearLayout(getContext());
+                gridRow.setOrientation(HORIZONTAL);
+                addView(gridRow, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+                for (int col = 0; col < COLUMNS; col++) {
+                    int index = start + r * COLUMNS + col;
+                    LayoutParams tileParams = new LayoutParams(0, LayoutParams.MATCH_PARENT, 1);
+                    tileParams.setMargins(dp(3), dp(3), dp(3), dp(3));
+                    if (index >= entries.size()) {
+                        gridRow.addView(new android.view.View(getContext()), tileParams);
+                        continue;
+                    }
                     ClipboardHistory.Entry entry = entries.get(index);
-                    String preview = entry.text.replace('\r', ' ').replace('\n', ' ');
-                    row((entry.pinned ? "★  " : "") + (index + 1) + ".  " + preview, index == selected);
-                } else row("", false);
+                    String preview = entry.text.replace("\r\n", "\n").replace('\r', '\n');
+                    TextView tile = text((entry.pinned ? "★  " : "") + (index + 1) + ".  " + preview, 14, index == selected);
+                    tile.setSingleLine(false);
+                    tile.setMaxLines(3);
+                    tile.setEllipsize(TextUtils.TruncateAt.END);
+                    tile.setGravity(Gravity.TOP | Gravity.START);
+                    tile.setPadding(dp(8), dp(4), dp(8), dp(3));
+                    tile.setIncludeFontPadding(false);
+                    gridRow.addView(tile, tileParams);
+                }
             }
         }
         int[] labels = {R.string.clipboard_paste,
@@ -106,7 +126,8 @@ final class ClipboardPanel extends LinearLayout {
                 R.string.clipboard_clear_all, R.string.clipboard_copy, R.string.clipboard_edit, R.string.clipboard_close};
         TextView footer = text("‹   " + getResources().getString(labels[action]) + "   ›     OK", 15, true);
         footer.setGravity(Gravity.CENTER);
-        addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+        footer.setIncludeFontPadding(false);
+        addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, dp(24)));
     }
 
     boolean onRemoteKeyUp(int code) {

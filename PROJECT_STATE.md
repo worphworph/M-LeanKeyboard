@@ -190,3 +190,7 @@ M6 run 51206667861 PASS po poprawieniu importu R, podpis zgodny, APK dostarczony
 
 ### m8 — 23.12.2026
 M7 run 51210188876 PASS, podpis zgodny; dostarczona i zainstalowana (211). Mariusz potwierdził prawidłowy pionowy środek napisu na spacji i wysokość grupy Search/Kopiuj. Pierwsze otwarcie historii po aktualizacji nadal czasami migało/zamykało; Android odnotował HIDE_SOFT_INPUT i APP_CALLED_RESTART_INPUT_API o 00:41:26, nie ma dowodu że w tym przypadku wywołano Paste. Po autoryzowanym restarcie procesu klawiatury (PID 7557→8336, domyślna M-Lean zachowana) pierwsze otwarcie historii PASS. M8 przesuwa grupę na 25dp w lewo, bez zmiany pionu, dodaje metadane otwarcia/zamknięcia historii i cyklu edytora (bez tekstu użytkownika), nie modyfikuje działania wklejania ani gestów. Użytkownik zaakceptował kompilację M8 (212), test na urządzeniu oczekuje.
+
+
+### m9 — 23.12.2026
+M8 build rozpoczęty przed zmianą decyzji, nie dostarczać go. M9 zawiera wszystkie poprawki M8 (przesunięcie grupy 25dp i diagnostyka historii bez treści) oraz przeprojektowanie historii: trzy kolumny, dwa widoczne wiersze, pełna istniejąca historia przewijana wierszami. Wąski nagłówek z nazwą/licznikiem, wąski dolny pasek akcji, wielowierszowe podglądy. Nawigacja dokładnie jak dotąd: góra/dół kolejny/poprzedni wpis w kolejności listy, lewo/prawo akcja, OK wykonuje, Back wychodzi. Zachowane wszystkie osiem akcji i istniejąca logika wklejania. Użytkownik zatwierdził kompilację pełnego pakietu, M9 (213). Testy i weryfikacja urządzenia oczekują.
