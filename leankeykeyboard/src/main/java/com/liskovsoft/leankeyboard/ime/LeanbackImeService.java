@@ -22,6 +22,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Build;
 import android.text.InputType;
+import android.text.TextUtils;
 import androidx.core.text.BidiFormatter;
 import com.liskovsoft.leankeyboard.ime.LeanbackKeyboardController.InputListener;
 import com.liskovsoft.leankeyboard.utils.LeanKeyPreferences;
@@ -302,18 +303,49 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     boolean pasteHistoryText(long generation, String text) {
         if (generation != mEditorGeneration || !isClipboardHistoryAllowed() || !ClipboardHistory.valid(text)) return false;
-        InputConnection connection = getCurrentInputConnection();
-        if (connection == null) return false;
-        try {
-            if (!connection.commitText(text, 1)) return false;
-        } catch (RuntimeException ignored) {
-            // An uncertain IME commit must not be retried automatically.
-            return false;
-        }
-        mEnterSpaceBeforeCommitting = false;
-        clearSuggestionsDelayed();
-        try { clipboardHistory().record(text); } catch (RuntimeException ignored) {}
+        if (getCurrentInputConnection() == null || !copyHistoryText(text)) return false;
+        // Android/WebView may accept commitText without actually updating the editor.
+        // Stage the item explicitly and invoke the native Paste action exactly once,
+        // after the caller removes the history panel. Never replay uncertain edits.
+        mHandler.postDelayed(() -> {
+            if (generation != mEditorGeneration || !mRelayViewActive || !isClipboardHistoryAllowed()) {
+                Log.i(TAG, "history paste: editor changed");
+                showHistoryPasteFailure();
+                return;
+            }
+            InputConnection connection = getCurrentInputConnection();
+            if (connection == null) {
+                Log.i(TAG, "history paste: missing input connection");
+                showHistoryPasteFailure();
+                return;
+            }
+            try {
+                ClipboardManager manager = clipboardManager();
+                ClipData clipboard = manager == null ? null : manager.getPrimaryClip();
+                if (clipboard == null || clipboard.getItemCount() == 0
+                        || !TextUtils.equals(text, clipboard.getItemAt(0).getText())) {
+                    Log.i(TAG, "history paste: clipboard changed");
+                    showHistoryPasteFailure();
+                    return;
+                }
+                boolean sent = connection.performContextMenuAction(android.R.id.paste);
+                Log.i(TAG, "history paste: native request accepted=" + sent);
+                if (!sent) {
+                    showHistoryPasteFailure();
+                    return;
+                }
+                mEnterSpaceBeforeCommitting = false;
+                clearSuggestionsDelayed();
+            } catch (RuntimeException ignored) {
+                Log.i(TAG, "history paste: native request failed");
+                showHistoryPasteFailure();
+            }
+        }, 150);
         return true;
+    }
+
+    private void showHistoryPasteFailure() {
+        android.widget.Toast.makeText(this, R.string.clipboard_paste_failed, android.widget.Toast.LENGTH_LONG).show();
     }
 
     long editorGeneration() { return mEditorGeneration; }
