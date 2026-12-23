@@ -470,13 +470,13 @@ public class TextDrawable extends Drawable {
         if (mTextPath == null) {
             //Allow the layout to draw the text
 
-            // Center text vertically!!
-            canvas.translate((bounds.width() / 2f) - (mTextLayout.getWidth() / 2f), (bounds.height() / 2f) - ((mTextLayout.getHeight() / 2f)));
-
-            if (mTextSizeFactor > 0) {
+            // Size first: setTextSize rebuilds StaticLayout. Measuring the old
+            // layout before that caused the first render to be vertically offset.
+            if (mTextSizeFactor > 0 && bounds.height() > 0) {
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, bounds.height() * mTextSizeFactor);
             }
-
+            canvas.translate(bounds.exactCenterX() - mTextLayout.getWidth() / 2f,
+                    bounds.exactCenterY() - mTextLayout.getHeight() / 2f);
             mTextLayout.draw(canvas);
 
             // Set text transparent
