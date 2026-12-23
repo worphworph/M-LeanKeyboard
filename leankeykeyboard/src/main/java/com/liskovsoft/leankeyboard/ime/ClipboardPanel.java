@@ -111,6 +111,7 @@ final class ClipboardPanel extends LinearLayout {
 
     boolean onRemoteKeyUp(int code) {
         if (editorGeneration != service.editorGeneration() || !service.isClipboardPanelAllowed()) {
+            android.util.Log.i("ClipboardPanel", "clipboard history close: editor changed or not allowed");
             close.run();
             return true;
         }
@@ -123,6 +124,7 @@ final class ClipboardPanel extends LinearLayout {
             return true;
         }
         boolean enter = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
+        if (enter) android.util.Log.i("ClipboardPanel", "clipboard history confirmed action=" + action);
         if (confirmClear) {
             if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) action = 1 - action;
             else if (enter) {

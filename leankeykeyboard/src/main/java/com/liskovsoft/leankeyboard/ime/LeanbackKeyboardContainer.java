@@ -1439,6 +1439,7 @@ public class LeanbackKeyboardContainer {
         mRootView.addView(mClipboardPanel, params);
         mClipboardPanel.bringToFront();
         mSelector.setVisibility(View.INVISIBLE);
+        Log.i(TAG, "clipboard history opened, generation=" + mContext.editorGeneration());
     }
 
     public boolean isClipboardPanelOpen() {
@@ -1451,6 +1452,12 @@ public class LeanbackKeyboardContainer {
 
     public void closeClipboardPanel() {
         if (mClipboardPanel != null) {
+            // Log method names only, never clipboard contents or editor text.
+            StackTraceElement[] trace = new Throwable().getStackTrace();
+            String caller = trace.length > 1 ? trace[1].getMethodName() : "unknown";
+            String parent = trace.length > 2 ? trace[2].getMethodName() : "unknown";
+            Log.i(TAG, "clipboard history closed, caller=" + caller + ", parent=" + parent
+                    + ", generation=" + mContext.editorGeneration());
             mRootView.removeView(mClipboardPanel);
             mClipboardPanel = null;
             mSelector.setVisibility(View.VISIBLE);

@@ -595,6 +595,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onFinishInputView(boolean finishingInput) {
+        if (mKeyboardController != null && mKeyboardController.isClipboardPanelOpen()) Log.i(TAG, "clipboard history finishInputView finishing=" + finishingInput);
         mRelayViewActive = false;
         stopRelay();
         ++mEditorGeneration;
@@ -696,6 +697,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onStartInput(EditorInfo info, boolean restarting) {
+        if (mKeyboardController != null && mKeyboardController.isClipboardPanelOpen()) Log.i(TAG, "clipboard history startInput restarting=" + restarting);
         mRelayViewActive = false;
         stopRelay();
         ++mEditorGeneration;
@@ -709,6 +711,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
+        if (mKeyboardController != null && mKeyboardController.isClipboardPanelOpen()) Log.i(TAG, "clipboard history startInputView restarting=" + restarting);
         long started = System.nanoTime();
         super.onStartInputView(info, restarting);
         mRelayViewActive = true;
