@@ -194,3 +194,7 @@ M7 run 51210188876 PASS, podpis zgodny; dostarczona i zainstalowana (211). Mariu
 
 ### m9 — 23.12.2026
 M8 build rozpoczęty przed zmianą decyzji, nie dostarczać go. M9 zawiera wszystkie poprawki M8 (przesunięcie grupy 25dp i diagnostyka historii bez treści) oraz przeprojektowanie historii: trzy kolumny, dwa widoczne wiersze, pełna istniejąca historia przewijana wierszami. Wąski nagłówek z nazwą/licznikiem, wąski dolny pasek akcji, wielowierszowe podglądy. Nawigacja dokładnie jak dotąd: góra/dół kolejny/poprzedni wpis w kolejności listy, lewo/prawo akcja, OK wykonuje, Back wychodzi. Zachowane wszystkie osiem akcji i istniejąca logika wklejania. Użytkownik zatwierdził kompilację pełnego pakietu, M9 (213). Testy i weryfikacja urządzenia oczekują.
+
+
+### m10 — 23.12.2026
+M9 run 51212790285 PASS, podpis zgodny, dostarczona/zainstalowana (213). Mariusz potwierdził normalne pierwsze otwarcie schowka i zaakceptował pozycję Search/Kopiuj 25dp. Kafelki wizualnie ładne, ale nieintuicyjne, poprosił powrót do listy z kompaktowym nagłówkiem i paskiem akcji. M10: 5 widocznych wierszy, ten sam ciemny kolor i kontrast fokusu jak w M9, smukłe paski zachowane, nawigacja i logika wklejania bez zmian; żadnych dalszych przesunięć przycisków. Zatwierdzona kompilacja (214), aktualizacja i test na Shieldzie oczekują.
