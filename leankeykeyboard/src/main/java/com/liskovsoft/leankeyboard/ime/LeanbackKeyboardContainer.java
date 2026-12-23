@@ -858,6 +858,14 @@ public class LeanbackKeyboardContainer {
             openClipboardPanel();
             setTouchState(TOUCH_STATE_NO_TOUCH);
             return true;
+        } else if (keyCode == LeanbackKeyboardView.KEYCODE_SELECT && mCurrKeyInfo.type == KeyFocus.TYPE_MAIN) {
+            if (mContext.selectAllText()) {
+                focusCopyButton();
+            } else {
+                android.widget.Toast.makeText(mContext, R.string.select_unavailable, android.widget.Toast.LENGTH_SHORT).show();
+            }
+            setTouchState(TOUCH_STATE_NO_TOUCH);
+            return true;
         } else if (keyCode == LeanbackKeyboardView.KEYCODE_SHIFT) {
             onToggleCapsLock();
             setTouchState(LeanbackKeyboardContainer.TOUCH_STATE_NO_TOUCH);
@@ -1391,13 +1399,17 @@ public class LeanbackKeyboardContainer {
             closeSelection(true);
         } else if (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER) {
             closeSelection(false);
-            if (mCopyButton.getVisibility() == View.VISIBLE) {
-                offsetRect(mRect, mCopyButton);
-                configureFocus(mTempKeyInfo, mRect, 0, KeyFocus.TYPE_COPY);
-                setKbFocus(mTempKeyInfo, true, false);
-            }
+            focusCopyButton();
         }
         return true;
+    }
+
+    private void focusCopyButton() {
+        if (mCopyButton.getVisibility() == View.VISIBLE) {
+            offsetRect(mRect, mCopyButton);
+            configureFocus(mTempKeyInfo, mRect, 0, KeyFocus.TYPE_COPY);
+            setKbFocus(mTempKeyInfo, true, false);
+        }
     }
 
     public void closeSelection(boolean cancel) {

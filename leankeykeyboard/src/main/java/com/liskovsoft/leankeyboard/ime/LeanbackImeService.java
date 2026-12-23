@@ -202,6 +202,14 @@ public class LeanbackImeService extends KeyMapperImeService {
         } catch (RuntimeException e) { return null; }
     }
 
+    boolean selectAllText() {
+        if (!canDictate()) return false;
+        InputConnection connection = getCurrentInputConnection();
+        try {
+            return connection != null && connection.performContextMenuAction(android.R.id.selectAll);
+        } catch (RuntimeException e) { return false; }
+    }
+
     boolean beginTextSelection() {
         android.view.inputmethod.ExtractedText text = selectionSnapshot();
         if (text == null) return false;
