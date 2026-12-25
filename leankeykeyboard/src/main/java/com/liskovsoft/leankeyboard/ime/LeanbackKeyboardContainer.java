@@ -1430,12 +1430,21 @@ public class LeanbackKeyboardContainer {
             android.widget.Toast.makeText(mContext, R.string.clipboard_unavailable, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
+        // root_ime is WRAP_CONTENT. A MATCH_PARENT-height child aligned to both
+        // edges expands it to the entire IME window and can remove editor focus.
+        // Capture the already measured ordinary keyboard's inner height instead.
+        final int panelHeight = ClipboardPanelLayout.panelHeight(mRootView.getHeight(),
+                mRootView.getPaddingTop(), mRootView.getPaddingBottom());
+        if (panelHeight <= 0) {
+            android.widget.Toast.makeText(mContext, R.string.clipboard_unavailable, android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
         dismissMiniKeyboard();
-        mClipboardPanel = new ClipboardPanel(mContext, mContext.clipboardHistory(), this::closeClipboardPanel);
+        mClipboardPanel = new ClipboardPanel(mContext, mContext.clipboardHistory(), this::closeClipboardPanel,
+                panelHeight);
         RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, panelHeight);
         params.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-        params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
         mRootView.addView(mClipboardPanel, params);
         mClipboardPanel.bringToFront();
         mSelector.setVisibility(View.INVISIBLE);

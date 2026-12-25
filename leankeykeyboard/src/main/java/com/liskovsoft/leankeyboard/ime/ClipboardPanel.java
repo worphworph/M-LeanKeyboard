@@ -14,7 +14,7 @@ import java.util.List;
 
 /** Modal local history overlay. DPAD events are routed by the keyboard controller. */
 final class ClipboardPanel extends LinearLayout {
-    private static final int VISIBLE_ROWS = 5;
+    private final int visibleRows;
     private final ClipboardHistory history;
     private final LeanbackImeService service;
     private final Runnable close;
@@ -23,7 +23,7 @@ final class ClipboardPanel extends LinearLayout {
     private int action;
     private boolean confirmClear;
 
-    ClipboardPanel(LeanbackImeService service, ClipboardHistory history, Runnable close) {
+    ClipboardPanel(LeanbackImeService service, ClipboardHistory history, Runnable close, int panelHeight) {
         super(service);
         this.service = service;
         this.history = history;
@@ -32,6 +32,10 @@ final class ClipboardPanel extends LinearLayout {
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER);
         setPadding(dp(8), dp(2), dp(8), dp(2));
+        // Five rows on a normal TV keyboard; fewer on exceptionally small layouts
+        // so text does not need to shrink. The controller still scrolls all entries.
+        visibleRows = ClipboardPanelLayout.visibleRows(panelHeight,
+                dp(22) + dp(24) + getPaddingTop() + getPaddingBottom(), dp(36) + 2 * dp(1));
         setBackgroundColor(ContextCompat.getColor(service, R.color.keyboard_background));
         setClickable(true);
         render();
@@ -93,8 +97,8 @@ final class ClipboardPanel extends LinearLayout {
             addView(empty, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
             action = 7;
         } else {
-            int start = Math.max(0, Math.min(selected - 2, entries.size() - VISIBLE_ROWS));
-            for (int i = 0; i < VISIBLE_ROWS; i++) {
+            int start = Math.max(0, Math.min(selected - visibleRows / 2, entries.size() - visibleRows));
+            for (int i = 0; i < visibleRows; i++) {
                 int index = start + i;
                 LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
                 params.setMargins(dp(3), dp(1), dp(3), dp(1));
