@@ -521,6 +521,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         Log.d(TAG, "onCreate");
 
         initSettings();
+        ClipboardHistoryObserver.attachIme(this);
         ClipboardRelayService.ensureStarted(this, false);
     }
 
@@ -596,6 +597,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     private long selectionGeneration = -1;
+    private InputConnection selectionConnection;
     private int selectionAnchor, selectionEdge, selectionOriginalStart, selectionOriginalEnd;
 
     private android.view.inputmethod.ExtractedText selectionSnapshot() {
@@ -626,6 +628,8 @@ public class LeanbackImeService extends KeyMapperImeService {
         invalidateLearning();
         android.view.inputmethod.ExtractedText text = selectionSnapshot();
         if (text == null) return false;
+        selectionConnection=getCurrentInputConnection();
+        if(selectionConnection==null)return false;
         selectionGeneration = mEditorGeneration;
         selectionAnchor = selectionOriginalStart = text.startOffset + text.selectionStart;
         selectionEdge = selectionOriginalEnd = text.startOffset + text.selectionEnd;
@@ -634,7 +638,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     boolean extendTextSelection(int direction) {
         invalidateLearning();
-        if (selectionGeneration != mEditorGeneration || (direction != -1 && direction != 1)) return false;
+        if (selectionGeneration != mEditorGeneration || selectionConnection!=getCurrentInputConnection() || (direction != -1 && direction != 1)) return false;
         android.view.inputmethod.ExtractedText text = selectionSnapshot();
         if (text == null) return false;
         int start = text.startOffset + text.selectionStart, end = text.startOffset + text.selectionEnd;
@@ -653,8 +657,9 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     void endTextSelection(boolean cancel) {
-        boolean current = selectionGeneration == mEditorGeneration && canDictate();
-        selectionGeneration = -1;
+        boolean current = selectionGeneration == mEditorGeneration && canDictate()
+                && selectionConnection!=null && selectionConnection==getCurrentInputConnection();
+        selectionGeneration = -1;selectionConnection=null;
         if (current && cancel) {
             InputConnection connection = getCurrentInputConnection();
             try {
@@ -703,26 +708,63 @@ public class LeanbackImeService extends KeyMapperImeService {
         }
     }
 
-    boolean copySelectedText() {
+    /** Single explicit copy. Confirm the actual system clip before recording its history. */
+    private int copyPlainText(String text,long generation,InputConnection connection){
+        if(text==null||text.isEmpty())return R.string.clipboard_no_selection;
+        if(generation!=mEditorGeneration||connection==null||connection!=getCurrentInputConnection()
+                ||!isClipboardHistoryAllowed())return R.string.clipboard_unavailable;
+        try{
+            ClipboardManager manager=clipboardManager();
+            if(manager==null)return R.string.clipboard_copy_unconfirmed;
+            manager.setPrimaryClip(ClipData.newPlainText("",text));
+            ClipData saved=manager.getPrimaryClip();
+            CharSequence actual=saved==null||saved.getItemCount()!=1?null:saved.getItemAt(0).getText();
+            if(actual==null||!text.contentEquals(actual))return R.string.clipboard_copy_unconfirmed;
+            boolean recorded=false;
+            try{recorded=ClipboardHistory.valid(text)&&clipboardHistory().record(text);}
+            catch(RuntimeException ignored){}
+            if(recorded)TvBridgeClipboardImport.markOrdinaryAlreadyRemembered(this,saved);
+            return recorded?R.string.clipboard_copied:R.string.clipboard_copied_without_history;
+        }catch(RuntimeException ignored){return R.string.clipboard_copy_unconfirmed;}
+    }
+
+    /** Standalone Copy for text selected in the current editable, non-sensitive field. */
+    int copySelectedText() {
         invalidateLearning();
-        try {
-            InputConnection connection = getCurrentInputConnection();
-            CharSequence selection = connection == null ? null : connection.getSelectedText(0);
-            ClipboardManager manager = clipboardManager();
-            if (manager == null || selection == null || selection.length() == 0) return false;
-            String text = selection.toString();
-            ClipData clip = ClipData.newPlainText("", text);
-            if (!isClipboardHistoryAllowed() && android.os.Build.VERSION.SDK_INT >= 24) {
-                android.os.PersistableBundle extras = new android.os.PersistableBundle();
-                extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
-                clip.getDescription().setExtras(extras);
-            }
-            manager.setPrimaryClip(clip);
-            if (isClipboardHistoryAllowed()) clipboardHistory().record(text);
-            return true;
-        } catch (RuntimeException ignored) {
-            return false;
+        InputConnection connection=getCurrentInputConnection();
+        long generation=mEditorGeneration;
+        if(connection==null||!isClipboardHistoryAllowed())return R.string.clipboard_unavailable;
+        try{
+            CharSequence selected=connection.getSelectedText(0);
+            return copyPlainText(selected==null?null:selected.toString(),generation,connection);
+        }catch(RuntimeException ignored){return R.string.clipboard_no_selection;}
+    }
+
+    /** Second OK in selection mode. Match the current exact range, never cached content. */
+    int copySelectionOnConfirm(){
+        invalidateLearning();
+        InputConnection connection=getCurrentInputConnection();
+        if(selectionGeneration!=mEditorGeneration||selectionConnection==null
+                ||selectionConnection!=connection||!canDictate())return R.string.clipboard_unavailable;
+        android.view.inputmethod.ExtractedText snapshot=selectionSnapshot();
+        if(snapshot==null)return R.string.clipboard_no_selection;
+        String text=ClipboardSelectionRange.freshText(selectionGeneration,mEditorGeneration,
+                selectionAnchor,selectionEdge,snapshot.text,snapshot.startOffset,
+                snapshot.selectionStart,snapshot.selectionEnd);
+        if(text==null)return R.string.clipboard_no_selection;
+        try{
+            // If the editor separately exposes selected text, it must agree with the
+            // fresh range extraction. A null result does not invalidate that exact range.
+            CharSequence selected=connection.getSelectedText(0);
+            if(selected!=null&&selected.length()>0&&!text.contentEquals(selected))return R.string.clipboard_no_selection;
+        }catch(RuntimeException ignored){return R.string.clipboard_no_selection;}
+        int result=copyPlainText(text,selectionGeneration,connection);
+        if((result==R.string.clipboard_copied||result==R.string.clipboard_copied_without_history)
+                &&selectionGeneration==mEditorGeneration&&connection==getCurrentInputConnection()){
+            // Copy is confirmed: collapse at the selected edge without modifying text.
+            try{connection.setSelection(selectionEdge,selectionEdge);}catch(RuntimeException ignored){}
         }
+        return result;
     }
 
     void pasteClipboard(InputListener listener) {
@@ -1118,6 +1160,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         mHandler.removeCallbacks(previewRefresh);
         stopRelay();
         ++mEditorGeneration;
+        selectionGeneration=-1;selectionConnection=null;
         if (mKeyboardController != null) mKeyboardController.closeDictation();
         if (mKeyboardController != null) mKeyboardController.closeClipboardPanel();
         super.onFinishInputView(finishingInput);
@@ -1237,6 +1280,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         mHandler.removeCallbacks(previewRefresh);
         stopRelay();
         ++mEditorGeneration;
+        selectionGeneration=-1;selectionConnection=null;
         if (mKeyboardController != null) mKeyboardController.closeDictation();
         if (mKeyboardController != null) mKeyboardController.closeClipboardPanel();
         super.onStartInput(info, restarting);
@@ -1312,6 +1356,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         mHandler.removeCallbacks(previewRefresh);
         stopRelay();
         ++mEditorGeneration;
+        selectionGeneration=-1;selectionConnection=null;
         if (mKeyboardController != null) {
             mKeyboardController.clearInputPreview();
             mKeyboardController.closeDictation();
@@ -1321,6 +1366,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onDestroy() {
+        ClipboardHistoryObserver.detachIme(this);
         ++mHardwareEditorEpoch;
         cancelHardwareLearning();
         resetLearning();
@@ -1328,6 +1374,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         mHandler.removeCallbacks(previewRefresh);
         stopRelay();
         ++mEditorGeneration;
+        selectionGeneration=-1;selectionConnection=null;
         if (mKeyboardController != null) {
             mKeyboardController.clearInputPreview();
             mKeyboardController.closeDictation();

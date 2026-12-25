@@ -22,7 +22,7 @@ import org.json.JSONObject;
 /** Independent authenticated editor/clipboard sessions. Only the target commits on main. */
 final class RelayReceiver {
     interface Listener { void state(String state); }
-    interface Target { Outcome apply(String text); boolean available(); }
+    interface Target { Outcome apply(String messageId,String text); boolean available(); }
     static final class Outcome {
         final String state; final JSONObject detail;
         Outcome(String state, JSONObject detail){this.state=state;this.detail=detail;}
@@ -45,7 +45,7 @@ final class RelayReceiver {
         this(identity,false,new Target(){
             final long generation=service.editorGeneration();
             public boolean available(){return generation==service.editorGeneration()&&service.isInputViewShown()&&service.canDictate();}
-            public Outcome apply(String text){return Outcome.of(service.insertRemoteText(generation,text)?"inserted":"rejected");}
+            public Outcome apply(String messageId,String text){return Outcome.of(service.insertRemoteText(generation,text)?"inserted":"rejected");}
         },listener);
     }
     RelayReceiver(RelayIdentity identity,boolean clipboard,Target target,Listener listener) {
@@ -83,7 +83,7 @@ final class RelayReceiver {
                         // Record every attempt, even one with ambiguous outcome. Never reinsert.
                         Outcome result=attempted.get(id);
                         if(result==null){
-                            result=commit(text);
+                            result=commit(id,text);
                             attempted.put(id,result);
 
                         }
@@ -106,14 +106,14 @@ final class RelayReceiver {
             if(open){try{call("close",body());}catch(Exception ignored){}}
         }
     }
-    private Outcome commit(String text){
+    private Outcome commit(String messageId,String text){
         CountDownLatch done=new CountDownLatch(1);
         java.util.concurrent.atomic.AtomicReference<Outcome> result=new java.util.concurrent.atomic.AtomicReference<>(Outcome.of("rejected"));
         AtomicInteger phase=new AtomicInteger(0);
         main.post(()->{
             try{
                 if(phase.compareAndSet(0,1)&&!closed.get()&&target.available()){
-                    result.set(target.apply(text));
+                    result.set(target.apply(messageId,text));
                 }
             }catch(RuntimeException e){result.set(Outcome.of("uncertain"));}
             finally{done.countDown();}

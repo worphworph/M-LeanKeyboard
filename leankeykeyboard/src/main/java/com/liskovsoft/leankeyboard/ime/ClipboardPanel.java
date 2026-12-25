@@ -99,7 +99,7 @@ final class ClipboardPanel extends LinearLayout {
     private void render() {
         removeAllViews();
         List<ClipboardHistory.Entry> entries = orderedEntries();
-        navigation.sync(entries.size());
+        navigation.syncEntries(entries.size(),index->entries.get(index).text);
         int selected = navigation.selected();
         int first = navigation.pageStart();
         int end = Math.min(entries.size(), first + navigation.pageSize());
@@ -116,10 +116,12 @@ final class ClipboardPanel extends LinearLayout {
                 R.string.clipboard_delete,R.string.clipboard_clear_unpinned,
                 R.string.clipboard_clear_all,R.string.clipboard_copy,R.string.clipboard_edit,R.string.clipboard_close};
         boolean actionsFocused=navigation.inActions();
-        int action=actionsFocused?navigation.action():0;
+        int action=navigation.action();
         String headerLabel=actionsFocused
                 ?"‹   "+getResources().getString(labels[action])+"   ›     OK    ↓"
-                :"OK  •  "+getResources().getString(R.string.clipboard_paste)+"       ↑  •  ⋯";
+                :navigation.armed()
+                    ?getResources().getString(R.string.clipboard_choose_entry,getResources().getString(labels[action]),selected+1)
+                    :"OK  •  "+getResources().getString(R.string.clipboard_paste)+"       ↑  •  ⋯";
         if(actionsFocused&&first>0)headerLabel+="    ↑ "+Math.max(1,first-navigation.pageSize()+1)+"–"+first;
         else if(!actionsFocused&&end<entries.size())headerLabel+="    ↓ "+(end+1)+"–"+
                 Math.min(entries.size(),end+navigation.pageSize());
@@ -196,7 +198,8 @@ final class ClipboardPanel extends LinearLayout {
                 confirmClear = false;
                 navigation.focusAction(4);
                 render();
-            } else close.run();
+            } else if(navigation.cancelMode(history.snapshot().size()))render();
+            else close.run();
             return true;
         }
         boolean enter = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
@@ -211,8 +214,13 @@ final class ClipboardPanel extends LinearLayout {
             render();
             return true;
         }
+        boolean arrow=code==KeyEvent.KEYCODE_DPAD_UP||code==KeyEvent.KEYCODE_DPAD_DOWN||
+                code==KeyEvent.KEYCODE_DPAD_LEFT||code==KeyEvent.KEYCODE_DPAD_RIGHT;
+        if(!enter&&!arrow)return true; // do not rebind an unseen target on unrelated input
         List<ClipboardHistory.Entry> entries = orderedEntries();
-        navigation.sync(entries.size());
+        boolean wasGrid=!navigation.inActions();
+        boolean sameEntry=navigation.syncEntries(entries.size(),index->entries.get(index).text);
+        if(enter&&wasGrid&&!sameEntry){render();return true;} // never apply to an entry that replaced the selected one
         int action = navigation.action();
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP: navigation.vertical(-1, entries.size()); break;
@@ -224,6 +232,10 @@ final class ClipboardPanel extends LinearLayout {
                 if (action == 7 || entries.isEmpty()) {
                     close.run();
                     return true;
+                }
+                // Toolbar OK selects an operation; it never mutates the default/newest tile.
+                if(navigation.inActions()&&ClipboardGridNavigation.targetsEntry(action)){
+                    navigation.enterTargetSelection(entries.size());render();return true;
                 }
                 ClipboardHistory.Entry entry = entries.get(navigation.selected());
                 if (action == 0) {
@@ -240,12 +252,12 @@ final class ClipboardPanel extends LinearLayout {
                     return true;
                 } else if (action == 1) {
                     history.togglePin(entry.text);
-                    List<ClipboardHistory.Entry> ordered = orderedEntries();
-                    for (int n = 0; n < ordered.size(); n++) {
-                        if (entry.text.equals(ordered.get(n).text)) { navigation.select(n, ordered.size()); break; }
-                    }
+                    navigation.focusGrid(entries.size());render();return true;
                 }
-                else if (action == 2) history.remove(entry.text);
+                else if (action == 2) {
+                    history.remove(entry.text);
+                    navigation.focusGrid(entries.size());render();return true;
+                }
                 else if (action == 3) { history.clear(false); navigation.focusGrid(history.snapshot().size()); }
                 else if (action == 4) { confirmClear = true; confirmAction = 0; }
                 else if (action == 5) { service.copyHistoryText(entry.text); close.run();return true; }
@@ -255,6 +267,10 @@ final class ClipboardPanel extends LinearLayout {
                     close.run();service.startActivity(i);return true;
                 }
         }
+        // Movement chooses the entry displayed at the new grid location; mutations
+        // return earlier or rebind by identity during render.
+        if(arrow)
+            navigation.rememberSelection(entries.size(),index->entries.get(index).text);
         render();
         return true;
     }

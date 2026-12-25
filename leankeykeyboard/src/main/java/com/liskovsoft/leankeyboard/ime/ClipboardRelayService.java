@@ -25,6 +25,7 @@ public final class ClipboardRelayService extends Service {
     private static final int NOTIFICATION=204;
     private final Handler main=new Handler(Looper.getMainLooper());
     private RelayReceiver receiver;
+    private final ClipboardReceiptNotice notices=new ClipboardReceiptNotice();
     private boolean preparing, stopped;
     private static volatile String status="offline";
     private final Runnable check=new Runnable(){
@@ -63,9 +64,11 @@ public final class ClipboardRelayService extends Service {
         if(!eligible(this,preparing)){stopSelf();return START_NOT_STICKY;}
         try{startForeground(NOTIFICATION,notification());}
         catch(RuntimeException ignored){stopSelf();return START_NOT_STICKY;}
+        ClipboardHistoryObserver.attachReceiver(this);
         main.removeCallbacks(check);main.post(check);
         return START_STICKY;
     }
+    boolean clipboardObserverEligible(){return !stopped&&eligible(this,false);}
     private Notification notification(){
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(CHANNEL,getString(R.string.clipboard_remote_title),NotificationManager.IMPORTANCE_LOW));
@@ -83,7 +86,7 @@ public final class ClipboardRelayService extends Service {
             RelayIdentity identity=RelayIdentity.get(this);status="connecting";
             receiver=new RelayReceiver(identity,true,new RelayReceiver.Target(){
                 public boolean available(){return !stopped&&eligible(ClipboardRelayService.this,false);}
-                public RelayReceiver.Outcome apply(String text){return handle(text);}
+                public RelayReceiver.Outcome apply(String messageId,String text){return handle(messageId,text);}
             },state->{
                 if(stopped)return;
                 status=state;
@@ -102,7 +105,16 @@ public final class ClipboardRelayService extends Service {
             if(RelayIdentity.hash(entry.text).equals(id))return entry;
         return null;
     }
-    private RelayReceiver.Outcome handle(String envelope){
+    private void showReceivedNotice(String messageId, boolean copied, boolean historyRequested, boolean remembered){
+        if(!notices.claim(messageId,copied))return;
+        // A system text Toast is non-interactive; it does not reveal clipboard content.
+        // Display failures (including system toast restrictions) never change the receipt.
+        try{android.widget.Toast.makeText(getApplicationContext(),
+                historyRequested&&!remembered?R.string.clipboard_remote_not_remembered:R.string.clipboard_remote_received,
+                android.widget.Toast.LENGTH_SHORT).show();}
+        catch(RuntimeException ignored){}
+    }
+    private RelayReceiver.Outcome handle(String messageId,String envelope){
         boolean attempted=false;
         try{
             JSONObject cmd=new JSONObject(envelope);
@@ -124,8 +136,13 @@ public final class ClipboardRelayService extends Service {
                 ClipData saved=cm.getPrimaryClip();
                 boolean same=saved!=null&&saved.getItemCount()>0&&text.contentEquals(saved.getItemAt(0).getText()==null?"":saved.getItemAt(0).getText());
                 if(!same)return state("uncertain",detail.put("copied",false));
-                boolean recorded=cmd.optBoolean("remember",true)&&history.record(text);
-                return ok(detail.put("copied",true).put("remembered",recorded));
+                boolean historyRequested=cmd.optBoolean("remember",true);
+                boolean recorded=false;
+                if(historyRequested){try{recorded=history.record(text);}catch(RuntimeException ignored){}}
+                if(recorded)TvBridgeClipboardImport.markOrdinaryAlreadyRemembered(this,saved);
+                RelayReceiver.Outcome result=ok(detail.put("copied",true).put("remembered",recorded));
+                showReceivedNotice(messageId,true,historyRequested,recorded);
+                return result;
             }
             if("history_list".equals(op)){
                 JSONArray items=new JSONArray();
@@ -158,7 +175,7 @@ public final class ClipboardRelayService extends Service {
         }catch(Exception e){return RelayReceiver.Outcome.of(attempted?"uncertain":"rejected");}
     }
     @Override public void onDestroy(){
-        stopped=true;main.removeCallbacks(check);if(receiver!=null)receiver.close();receiver=null;status="offline";
+        stopped=true;ClipboardHistoryObserver.detachReceiver(this);main.removeCallbacks(check);if(receiver!=null)receiver.close();receiver=null;status="offline";
         stopForeground(true);super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent){return null;}

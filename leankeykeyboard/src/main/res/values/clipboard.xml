@@ -25,4 +25,10 @@
     <string name="clipboard_edit">Edit</string>
     <string name="clipboard_save">Save</string>
     <string name="clipboard_edit_failed">Could not save (empty, duplicate or deleted entry)</string>
+    <string name="clipboard_remote_received">Text received in clipboard</string>
+    <string name="clipboard_remote_not_remembered">Text received, not saved in history</string>
+    <string name="clipboard_choose_entry">%1$s – choose entry (%2$d) · OK</string>
+    <string name="clipboard_copied_without_history">Copied, but not saved in history</string>
+    <string name="clipboard_copy_unconfirmed">Could not confirm copying</string>
+    <string name="clipboard_select_copy_instructions">Left/right: select · OK: copy · Back: cancel</string>
 </resources>

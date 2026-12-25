@@ -50,6 +50,44 @@ public class ClipboardGridNavigationTest {
         n.horizontal(1,11);assertEquals(10,n.selected());
         n.focusAction(5);assertEquals(0,visibleTileFocus(n,11));assertEquals(10,n.selected());
         n.vertical(1,11);assertEquals(10,n.selected());assertTrue(n.tileFocused(10));assertEquals(1,visibleTileFocus(n,11));
+        assertEquals(5,n.action());assertTrue(n.armed());
         n.sync(2);assertEquals(1,n.selected());assertEquals(0,n.pageStart());
+    }
+    @Test public void allTargetedOperationsSurviveDownAndGridMovement(){
+        for(int action:new int[]{1,2,5,6}){
+            ClipboardGridNavigation n=new ClipboardGridNavigation(5,2);
+            n.focusAction(action);
+            n.vertical(1,24);
+            assertTrue(n.armed());assertEquals(action,n.action());
+            n.horizontal(1,24);n.vertical(1,24);n.horizontal(1,24);
+            assertEquals(7,n.selected());assertEquals(action,n.action());assertEquals(1,visibleTileFocus(n,24));
+            assertTrue(n.cancelMode(24));assertFalse(n.armed());assertEquals(0,n.action());
+        }
+    }
+    @Test public void toolbarOkArmsTargetButGlobalActionsAreNotArmed(){
+        for(int action:new int[]{1,2,5,6}){
+            ClipboardGridNavigation n=new ClipboardGridNavigation(5,2);
+            n.focusAction(action);n.enterTargetSelection(12);
+            assertEquals(action,n.action());assertFalse(n.inActions());
+            n.select(8,12);assertEquals(action,n.action());
+        }
+        for(int action:new int[]{3,4,7}){
+            ClipboardGridNavigation n=new ClipboardGridNavigation(5,2);
+            n.focusAction(action);n.enterTargetSelection(12);
+            assertTrue(n.inActions());assertFalse(n.armed());assertEquals(action,n.action());
+            n.vertical(1,12);assertFalse(n.inActions());assertEquals(0,n.action());
+        }
+    }
+    @Test public void stableTargetRemapsAndMissingTargetRejectsReplacement(){
+        ClipboardGridNavigation n=new ClipboardGridNavigation(5,2);
+        String[] original={"newest","middle","older","chosen"};
+        n.select(3,4);n.rememberSelection(4,i->original[i]);
+        n.focusAction(2);n.enterTargetSelection(4);
+        String[] reordered={"arrival","chosen","middle","older","newest"};
+        assertTrue(n.syncEntries(5,i->reordered[i]));
+        assertEquals(1,n.selected());assertEquals(2,n.action());
+        String[] removed={"arrival","middle","older","newest"};
+        assertFalse(n.syncEntries(4,i->removed[i]));
+        assertTrue(n.syncEntries(4,i->removed[i])); // replacement only after new deliberate input
     }
 }

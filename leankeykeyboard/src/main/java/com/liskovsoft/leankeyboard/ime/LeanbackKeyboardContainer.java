@@ -1396,7 +1396,7 @@ public class LeanbackKeyboardContainer {
             return;
         }
         mSelecting = true;
-        android.widget.Toast.makeText(mContext, R.string.select_instructions, android.widget.Toast.LENGTH_LONG).show();
+        android.widget.Toast.makeText(mContext, R.string.clipboard_select_copy_instructions, android.widget.Toast.LENGTH_LONG).show();
     }
 
     public boolean handleSelectionKeyDown(int code) {
@@ -1415,8 +1415,10 @@ public class LeanbackKeyboardContainer {
         if (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) {
             closeSelection(true);
         } else if (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER) {
-            closeSelection(false);
-            focusCopyButton();
+            int message=mContext.copySelectionOnConfirm();
+            if(message==R.string.clipboard_copied||message==R.string.clipboard_copied_without_history)
+                closeSelection(false);
+            android.widget.Toast.makeText(mContext,message,android.widget.Toast.LENGTH_SHORT).show();
         }
         return true;
     }
@@ -1436,8 +1438,7 @@ public class LeanbackKeyboardContainer {
     }
 
     public void onCopyClick() {
-        int message;
-        message = mContext.copySelectedText() ? R.string.clipboard_copied : R.string.clipboard_no_selection;
+        int message=mContext.copySelectedText();
         android.widget.Toast.makeText(mContext, message, android.widget.Toast.LENGTH_SHORT).show();
     }
 
@@ -1447,6 +1448,9 @@ public class LeanbackKeyboardContainer {
             android.widget.Toast.makeText(mContext, R.string.clipboard_unavailable, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
+        // Import only the current, explicitly tagged TV Bridge user copy on this
+        // explicit history opening. Never observe or collect the system clipboard in background.
+        TvBridgeClipboardImport.onHistoryOpen(mContext);
         // root_ime is WRAP_CONTENT. A MATCH_PARENT-height child aligned to both
         // edges expands it to the entire IME window and can remove editor focus.
         // Capture the already measured ordinary keyboard's inner height instead.
