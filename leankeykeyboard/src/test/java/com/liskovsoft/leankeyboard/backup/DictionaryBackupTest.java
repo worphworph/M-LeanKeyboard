@@ -87,7 +87,7 @@ public class DictionaryBackupTest {
         assertArrayEquals(original,s.data);assertEquals(0,l.last);
         assertEquals(DictionaryBackupCoordinator.Outcome.CANCELLED,c.sync(true,300,()->true));
     }
-    @Test public void deviceFlowUsesOnlyAppdataAndPollInterval()throws Exception{
+    @Test public void deviceFlowUsesOnlyDriveFileAndPollInterval()throws Exception{
         List<String> calls=new ArrayList<>();
         GoogleBackupHttp.Transport http=(method,url,headers,body,max)->{
             String form=new String(body,StandardCharsets.UTF_8);calls.add(url+" "+form);
@@ -100,7 +100,7 @@ public class DictionaryBackupTest {
         };
         GoogleDeviceAuthorization oauth=new GoogleDeviceAuthorization("fixture-client.apps.googleusercontent.com","fixture-secret",http);
         GoogleDeviceAuthorization.Session session=oauth.begin(1000);
-        assertTrue(calls.get(0).contains("scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fdrive.appdata"));
+        assertTrue(calls.get(0).contains("scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fdrive.file"));
         assertEquals(GoogleDeviceAuthorization.Status.WAIT,oauth.poll(session,5999).status);
         assertEquals(1,calls.size());
         assertEquals(GoogleDeviceAuthorization.Status.SLOW_DOWN,oauth.poll(session,6000).status);

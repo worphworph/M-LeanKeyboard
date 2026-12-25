@@ -46,6 +46,110 @@ public class LeanbackImeService extends KeyMapperImeService {
     private LocalWordStore mLocalWordStore;
     private int mLearningSelectionStart = -1, mLearningSelectionEnd = -1;
     private TypedLearningCommit mPendingLearningCommit;
+    // Editor epoch differs from relay/view generation: hiding the IME is not a focus change.
+    private long mHardwareEditorEpoch;
+    private HardwareLearningCommit mHardwareLearningCommit;
+    private final Runnable confirmHardwareLearning=this::confirmHardwareLearningNow;
+
+    private static final class HardwareLearningCommit {
+        final long epoch;
+        final InputConnection connection;
+        final LearningCommitEvidence evidence;
+        final RemoteLearningCandidate remote;
+        final String ownWord;
+        final int mode,context;
+        final LearningDiagnostics.Path path;
+        int attempts;
+        HardwareLearningCommit(long epoch,InputConnection connection,LearningCommitEvidence evidence,
+                               RemoteLearningCandidate remote,String ownWord,int mode,int context,LearningDiagnostics.Path path) {
+            this.epoch=epoch;this.connection=connection;this.evidence=evidence;this.remote=remote;this.ownWord=ownWord;
+            this.mode=mode;this.context=context;this.path=path;
+        }
+    }
+
+    private void cancelHardwareLearning() {
+        mHandler.removeCallbacks(confirmHardwareLearning);
+        mHardwareLearningCommit=null;
+    }
+
+    private void prepareHardwareLearning(String delimiter,LearningDiagnostics.Path path) {
+        finishHardwareLearning(true);
+        if(!learningAllowed() || !isInputViewShown() || mKeyboardController==null
+                || mKeyboardController.isClipboardPanelOpen() || mKeyboardController.isDictationOpen() || mKeyboardController.isSelectionOpen()) return;
+        InputConnection c=getCurrentInputConnection();
+        if(c==null)return;
+        int mode=currentLearningMode(),context=currentLearningContext();
+        try {
+            RemoteLearningCandidate remote=takeRemoteLearningCandidate(c);
+            String ownWord=remote==null?completedLearningWord(c):null;
+            if(remote==null && ownWord==null){
+                learningDiagnostic(LearningDiagnostics.Event.CANDIDATE_UNAVAILABLE,path,mode,context);
+                return;
+            }
+            CharSequence before=c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0);
+            CharSequence after=c.getTextAfterCursor(1,0);
+            boolean selected=selection(c);
+            if(remote!=null && !remote.matches(mode,before,after,selected)) {
+                learningDiagnostic(LearningDiagnostics.Event.CANDIDATE_MISMATCH,path,mode,context);
+                return;
+            }
+            LearningCommitEvidence evidence=LearningCommitEvidence.capture(delimiter,before,after,selected,LocalWordLearning.MAX_CHARS+1);
+            if(evidence==null)return;
+            mHardwareLearningCommit=new HardwareLearningCommit(mHardwareEditorEpoch,c,evidence,remote,ownWord,mode,context,path);
+            learningDiagnostic(LearningDiagnostics.Event.ACTION_REQUESTED,path,mode,context);
+            // Do not send or consume the key. Android/app will handle it in the existing path.
+            mHandler.postDelayed(confirmHardwareLearning,24);
+        } catch(RuntimeException ignored){cancelHardwareLearning();}
+    }
+
+    private void confirmHardwareLearningNow() {
+        if(finishHardwareLearning(false)) return;
+        HardwareLearningCommit task=mHardwareLearningCommit;
+        if(task!=null && ++task.attempts<4) mHandler.postDelayed(confirmHardwareLearning,40);
+        else finishHardwareLearning(true);
+    }
+
+    private boolean finishHardwareLearning(boolean finalCheck) {
+        HardwareLearningCommit task=mHardwareLearningCommit;
+        if(task==null)return true;
+        try {
+            InputConnection c=getCurrentInputConnection();
+            boolean same=c!=null && task.connection==c && task.epoch==mHardwareEditorEpoch
+                    && task.mode==currentLearningMode() && task.context==currentLearningContext();
+            // A controller-driven keyboard hide must not erase this single already-staged proof.
+            // Current editor policy and epoch must still match; actual field changes cancel below.
+            if(!same || !currentEditorLearningAllowed()){
+                cancelHardwareLearning();
+                learningDiagnostic(LearningDiagnostics.Event.CANDIDATE_CANCELLED,task.path,task.mode,task.context);
+                return true;
+            }
+            int verdict=HardwareLearningProof.verify(task.evidence,same,true,
+                    c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0),c.getTextAfterCursor(1,0),selection(c));
+            if(verdict==LearningCommitEvidence.CONFIRMED) {
+                cancelHardwareLearning();
+                learningDiagnostic(LearningDiagnostics.Event.CANDIDATE_VERIFIED,task.path,task.mode,task.context);
+                if(task.remote!=null) recordRemoteCandidate(task.remote,task.path);
+                else diagnosticSave(mLocalWordStore!=null && mLocalWordStore.record(task.mode,task.context,task.ownWord),
+                        task.path,task.mode,task.context);
+                if(mLocalWordStore!=null)mLocalWordStore.dictionary.reset();
+                return true;
+            }
+            if(verdict!=LearningCommitEvidence.STALE || finalCheck) {
+                cancelHardwareLearning();
+                learningDiagnostic(verdict==LearningCommitEvidence.STALE?LearningDiagnostics.Event.CANDIDATE_TIMEOUT:
+                        LearningDiagnostics.Event.CANDIDATE_MISMATCH,task.path,task.mode,task.context);
+                return true;
+            }
+            return false;
+        } catch(RuntimeException ignored){
+            cancelHardwareLearning();return true;
+        }
+    }
+
+    private static boolean freshUnmodifiedHardwareKey(KeyEvent event) {
+        return event!=null && event.getAction()==KeyEvent.ACTION_DOWN && event.getRepeatCount()==0
+                && event.hasNoModifiers() && !event.isCanceled();
+    }
     private RemoteLearningCandidate mRemoteLearningCandidate;
     private long mRemoteLearningGeneration=-1;
     private final LearningDiagnostics learningDiagnostics=new LearningDiagnostics();
@@ -163,9 +267,13 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     private boolean learningAllowed() {
+        return mRelayViewActive && currentEditorLearningAllowed();
+    }
+
+    private boolean currentEditorLearningAllowed() {
         EditorInfo info = getCurrentInputEditorInfo();
         LeanKeyPreferences prefs = LeanKeyPreferences.instance(this);
-        return mRelayViewActive && prefs.getLocalLearningEnabled() && prefs.getSuggestionsEnabled()
+        return prefs.getLocalLearningEnabled() && prefs.getSuggestionsEnabled()
                 && info != null && LocalWordLearning.eligible(info.inputType, info.imeOptions, info.fieldName, info.hintText, info.label, info.privateImeOptions);
     }
 
@@ -190,6 +298,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         if (mLocalWordStore != null) mLocalWordStore.dictionary.reset();
     }
     private void invalidateLearning() {
+        cancelHardwareLearning();
         cancelLearningCommit();
         clearRemoteLearningCandidate();
         if (mLocalWordStore != null) mLocalWordStore.dictionary.invalidate();
@@ -204,13 +313,22 @@ public class LeanbackImeService extends KeyMapperImeService {
         RemoteLearningCandidate candidate=mRemoteLearningCandidate;
         long generation=mRemoteLearningGeneration;
         clearRemoteLearningCandidate();
-        if(candidate==null || generation!=mEditorGeneration || !learningAllowed())return null;
+        if(candidate==null)return null;
+        if(generation!=mEditorGeneration || !learningAllowed()){
+            learningDiagnostic(LearningDiagnostics.Event.CANDIDATE_CANCELLED,LearningDiagnostics.Path.REMOTE,candidate.mode,candidate.context);
+            return null;
+        }
         try {
             EditorInfo info=getCurrentInputEditorInfo();
-            return info!=null && candidate.context==currentLearningContext() && candidate.matches(LocalWordLearning.modeFor(info.inputType),
+            boolean matches=info!=null && candidate.context==currentLearningContext() && candidate.matches(LocalWordLearning.modeFor(info.inputType),
                     c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0),
-                    c.getTextAfterCursor(1,0),selection(c)) ? candidate : null;
-        } catch(RuntimeException ignored) { return null; }
+                    c.getTextAfterCursor(1,0),selection(c));
+            if(!matches)learningDiagnostic(LearningDiagnostics.Event.CANDIDATE_MISMATCH,LearningDiagnostics.Path.REMOTE,candidate.mode,candidate.context);
+            return matches?candidate:null;
+        } catch(RuntimeException ignored) {
+            learningDiagnostic(LearningDiagnostics.Event.CANDIDATE_UNAVAILABLE,LearningDiagnostics.Path.REMOTE,candidate.mode,candidate.context);
+            return null;
+        }
     }
     private void recordRemoteCandidate(RemoteLearningCandidate candidate,LearningDiagnostics.Path path) {
         if(candidate==null || mLocalWordStore==null)return;
@@ -236,7 +354,12 @@ public class LeanbackImeService extends KeyMapperImeService {
             try {
                 CharSequence before=c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0);
                 CharSequence after=c.getTextAfterCursor(1,0);
-                evidence=LearningCommitEvidence.capture(text.toString(),before,after,selection(c),LocalWordLearning.MAX_CHARS+1);
+                boolean selected=selection(c);
+                if(remote!=null && !remote.matches(currentLearningMode(),before,after,selected)) {
+                    learningDiagnostic(LearningDiagnostics.Event.CANDIDATE_MISMATCH,LearningDiagnostics.Path.SPACE,remote.mode,remote.context);
+                    remote=null;
+                }
+                evidence=LearningCommitEvidence.capture(text.toString(),before,after,selected,LocalWordLearning.MAX_CHARS+1);
             } catch(RuntimeException ignored) {}
         }
         int mode=currentLearningMode(), context=currentLearningContext();
@@ -726,6 +849,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     private void handleTextEntry(final int type, final int keyCode, final CharSequence text) {
+        finishHardwareLearning(true);
         final InputConnection connection = getCurrentInputConnection();
         if (connection != null) {
             boolean updateSuggestions;
@@ -921,6 +1045,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
         mLearningSelectionStart = newSelStart;
         mLearningSelectionEnd = newSelEnd;
+        finishHardwareLearning(false);
         if (newSelStart != newSelEnd) {
             invalidateLearning();
         } else if (mPendingLearningCommit != null) {
@@ -986,6 +1111,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onFinishInputView(boolean finishingInput) {
+        if(finishingInput) cancelHardwareLearning();
         resetLearning();
         if (mKeyboardController != null && mKeyboardController.isClipboardPanelOpen()) Log.i(TAG, "clipboard history finishInputView finishing=" + finishingInput);
         mRelayViewActive = false;
@@ -1043,7 +1169,16 @@ public class LeanbackImeService extends KeyMapperImeService {
             return true;
         }
 
-        return isInputViewShown() && mKeyboardController.onKeyDown(keyCode, event) || super.onKeyDown(keyCode, event);
+        finishHardwareLearning(true);
+        boolean fresh=freshUnmodifiedHardwareKey(event);
+        if(fresh && keyCode==KeyEvent.KEYCODE_SPACE)
+            prepareHardwareLearning(" ",LearningDiagnostics.Path.HARDWARE_SPACE);
+        boolean handled=isInputViewShown() && mKeyboardController.onKeyDown(keyCode,event);
+        // Enter usually selects the highlighted TV keyboard key; let that path handle Next/Go.
+        // Only a pass-through Enter can be observed as a newline in the same editor.
+        if(!handled && fresh && (keyCode==KeyEvent.KEYCODE_ENTER || keyCode==KeyEvent.KEYCODE_NUMPAD_ENTER))
+            prepareHardwareLearning("\n",LearningDiagnostics.Path.HARDWARE_ENTER);
+        return handled || super.onKeyDown(keyCode,event);
     }
 
     @Override
@@ -1053,7 +1188,9 @@ public class LeanbackImeService extends KeyMapperImeService {
         //event = mapEscToBack(event);
         //keyCode = mapEscToBack(keyCode);
 
-        return isInputViewShown() && mKeyboardController.onKeyUp(keyCode, event) || super.onKeyUp(keyCode, event);
+        boolean handled=isInputViewShown() && mKeyboardController.onKeyUp(keyCode,event) || super.onKeyUp(keyCode,event);
+        finishHardwareLearning(false);
+        return handled;
     }
 
     private KeyEvent mapEscToBack(KeyEvent event) {
@@ -1090,6 +1227,8 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onStartInput(EditorInfo info, boolean restarting) {
+        ++mHardwareEditorEpoch;
+        cancelHardwareLearning();
         resetLearning();
         mLearningSelectionStart = info == null ? -1 : info.initialSelStart;
         mLearningSelectionEnd = info == null ? -1 : info.initialSelEnd;
@@ -1109,6 +1248,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
+        cancelHardwareLearning();
         resetLearning();
         if (mKeyboardController != null && mKeyboardController.isClipboardPanelOpen()) Log.i(TAG, "clipboard history startInputView restarting=" + restarting);
         long started = System.nanoTime();
@@ -1165,6 +1305,8 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onFinishInput() {
+        ++mHardwareEditorEpoch;
+        cancelHardwareLearning();
         resetLearning();
         mRelayViewActive = false;
         mHandler.removeCallbacks(previewRefresh);
@@ -1179,6 +1321,8 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onDestroy() {
+        ++mHardwareEditorEpoch;
+        cancelHardwareLearning();
         resetLearning();
         mRelayViewActive = false;
         mHandler.removeCallbacks(previewRefresh);
@@ -1192,6 +1336,8 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     private void reInitKeyboard() {
+        ++mHardwareEditorEpoch;
+        cancelHardwareLearning();
         resetLearning();
         initSettings();
 

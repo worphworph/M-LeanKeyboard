@@ -14,9 +14,16 @@ public final class KeyboardThemePaletteTest {
             assertEquals(r[3],p.keyText);
             assertEquals(r[2],p.linkedSelectionStroke());
             assertEquals(r[3],p.focusedStroke());
-            assertTrue(KeyboardThemePalette.contrast(p.keyboardBackground,p.cardBackground())>=1.4);
-            assertTrue(KeyboardThemePalette.contrast(p.keyboardBackground,p.footerBackground())>=1.6);
+            double cardContrast=KeyboardThemePalette.contrast(p.keyboardBackground,p.cardBackground());
+            double footerContrast=KeyboardThemePalette.contrast(p.keyboardBackground,p.footerBackground());
+            assertTrue(cardContrast>=1.1 && cardContrast<=1.3);
+            assertTrue(footerContrast>=1.2 && footerContrast<=1.45);
+            assertTrue(footerContrast>cardContrast);
             assertNotEquals(p.cardBackground(),p.footerBackground());
+            if(r[0]==0xff1b1c1e){
+                assertEquals(0xff2c2c2e,p.cardBackground());
+                assertEquals(0xff343536,p.footerBackground());
+            }
             assertNotEquals(p.cardBackground(),p.focusedBackground());
             assertNotEquals(p.footerBackground(),p.focusedFooterBackground());
             for(boolean editor:new boolean[]{false,true}) for(boolean focused:new boolean[]{false,true})

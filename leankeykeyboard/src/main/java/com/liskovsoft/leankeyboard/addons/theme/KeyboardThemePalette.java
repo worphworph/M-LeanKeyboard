@@ -23,8 +23,8 @@ public final class KeyboardThemePalette {
 
     /** Elevated clipboard surfaces are derived from the actual keyboard and text colors.
      * Dark themes lighten; light themes darken. No independent colors or changes to the keyboard. */
-    public int cardBackground() { return elevatedSurface(51); }
-    public int footerBackground() { return elevatedSurface(71); }
+    public int cardBackground() { return elevatedSurface(20); } // ~8%: subtle elevation
+    public int footerBackground() { return elevatedSurface(30); } // ~12%: slightly raised footer
     public int cardStroke() { return composite(selector, cardBackground()); }
     public int footerStroke() { return composite(selector, footerBackground()); }
     public int focusedStroke() { return keyText; }

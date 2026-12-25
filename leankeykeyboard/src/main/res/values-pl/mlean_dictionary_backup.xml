@@ -1,6 +1,6 @@
 <resources>
     <string name="dictionary_backup_title">Kopia słownika</string>
-    <string name="dictionary_backup_intro">Tylko zaszyfrowany słownik wyuczonych słów. Bez haseł i historii schowka. Połącz Dysk Google, wpisując na telefonie kod z telewizora. Zapisz hasło odzyskiwania poza urządzeniem; będzie potrzebne po ponownej instalacji.</string>
+    <string name="dictionary_backup_intro">Tylko zaszyfrowany słownik wyuczonych słów. Bez haseł i historii schowka. Połącz Dysk Google, wpisując na telefonie kod z telewizora. Nowe połączenia tworzą widoczny folder M-Lean Keyboard podczas pierwszej zaszyfrowanej kopii. Zapisz hasło odzyskiwania poza urządzeniem; będzie potrzebne po ponownej instalacji.</string>
     <string name="dictionary_backup_unsupported">Kopia wymaga Androida 8 lub nowszego.</string>
     <string name="dictionary_backup_connect">Połącz z Dyskiem Google</string>
     <string name="dictionary_backup_recovery">Hasło odzyskiwania (minimum 12 znaków)</string>
@@ -12,7 +12,7 @@
     <string name="dictionary_backup_last">Ostatnia udana synchronizacja: %1$s</string>
     <string name="dictionary_backup_never">Nigdy</string>
     <string name="dictionary_backup_client_required">Połączenie z Dyskiem Google nie zostało jeszcze skonfigurowane w tej wersji aplikacji. Użyj skonfigurowanej wersji.</string>
-    <string name="dictionary_backup_connect_confirm">Połączyć konto Google z dostępem wyłącznie do danych tej aplikacji? Ponowne połączenie wymaga odtworzenia istniejącej kopii przed wysłaniem kolejnej.</string>
+    <string name="dictionary_backup_connect_confirm">Połączyć konto Google z dostępem wyłącznie do plików tej aplikacji? Ponowne połączenie wymaga odtworzenia istniejącej kopii przed wysłaniem kolejnej.</string>
     <string name="dictionary_backup_code">Na telefonie otwórz %1$s i wpisz kod %2$s. Tam zatwierdź dostęp.</string>
     <string name="dictionary_backup_wait">Pracuję…</string>
     <string name="dictionary_backup_connected">Połączono. Utwórz nową kopię tylko jeśli żadna nie istnieje albo odtwórz istniejącą przy użyciu jej hasła.</string>
@@ -24,4 +24,11 @@
     <string name="dictionary_backup_restore_required">Istniejąca lub nowsza kopia wymaga najpierw jawnego odtworzenia. Niczego nie nadpisano.</string>
     <string name="dictionary_backup_recovery_confirm">Powtórz hasło nowej kopii</string>
     <string name="dictionary_backup_passphrase_mismatch">Hasła odzyskiwania nie są identyczne.</string>
+    <string name="dictionary_backup_invalid_scope">Google odrzucił dostęp do plików tej aplikacji. Sprawdź konfigurację w Google.</string>
+    <string name="dictionary_backup_invalid_client">Google odrzucił skonfigurowanego klienta TV. Sprawdź jego rejestrację.</string>
+    <string name="dictionary_backup_auth_denied">Odmówiono dostępu Google. Nie zmieniono kopii.</string>
+    <string name="dictionary_backup_auth_expired">Kod autoryzacji wygasł. Rozpocznij nowe połączenie.</string>
+    <string name="dictionary_backup_auth_quota">Google tymczasowo ograniczył autoryzację. Spróbuj później.</string>
+    <string name="dictionary_backup_auth_network">Nie udało się bezpiecznie połączyć z Google. Sprawdź internet.</string>
+    <string name="dictionary_backup_auth_response">Google zwrócił nieoczekiwaną odpowiedź. Nie zmieniono kopii.</string>
 </resources>

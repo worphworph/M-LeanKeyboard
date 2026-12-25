@@ -1,6 +1,6 @@
 <resources>
     <string name="dictionary_backup_title">Dictionary backup</string>
-    <string name="dictionary_backup_intro">Encrypted learned dictionary only. No passwords or clipboard history. Connect Google Drive using the code shown on your TV. Keep the recovery passphrase outside this device; it is required after reinstall.</string>
+    <string name="dictionary_backup_intro">Encrypted learned dictionary only. No passwords or clipboard history. Connect Google Drive using the code shown on your TV. New connections create the visible M-Lean Keyboard folder on the first encrypted backup. Keep the recovery passphrase outside this device; it is required after reinstall.</string>
     <string name="dictionary_backup_unsupported">Backup requires Android 8 or later.</string>
     <string name="dictionary_backup_connect">Connect Google Drive</string>
     <string name="dictionary_backup_recovery">Recovery passphrase (at least 12 characters)</string>
@@ -12,7 +12,7 @@
     <string name="dictionary_backup_last">Last successful sync: %1$s</string>
     <string name="dictionary_backup_never">Never</string>
     <string name="dictionary_backup_client_required">Google Drive connection is not yet configured in this app build. Please use a configured app version.</string>
-    <string name="dictionary_backup_connect_confirm">Connect your Google account using the app-specific Drive scope? Reconnecting requires restoring the existing backup before another upload.</string>
+    <string name="dictionary_backup_connect_confirm">Connect your Google account using access only to this app’s Drive files? Reconnecting requires restoring the existing backup before another upload.</string>
     <string name="dictionary_backup_code">Open %1$s on your phone and enter code %2$s. Confirm access there.</string>
     <string name="dictionary_backup_wait">Working…</string>
     <string name="dictionary_backup_connected">Connected. Create a new backup only if no backup exists, or restore the existing one using its passphrase.</string>
@@ -24,4 +24,11 @@
     <string name="dictionary_backup_restore_required">An existing or newer backup requires explicit restoration first. Nothing was overwritten.</string>
     <string name="dictionary_backup_recovery_confirm">Repeat passphrase for a new backup</string>
     <string name="dictionary_backup_passphrase_mismatch">Recovery passphrases do not match.</string>
+    <string name="dictionary_backup_invalid_scope">Google refused the requested Drive app-file permission. Check the Google app setup.</string>
+    <string name="dictionary_backup_invalid_client">Google refused the configured TV client. Check its client registration.</string>
+    <string name="dictionary_backup_auth_denied">Google access was denied. No backup was changed.</string>
+    <string name="dictionary_backup_auth_expired">The authorization code expired. Start a new connection.</string>
+    <string name="dictionary_backup_auth_quota">Google temporarily limited authorization requests. Try again later.</string>
+    <string name="dictionary_backup_auth_network">Could not connect securely to Google. Check your internet connection.</string>
+    <string name="dictionary_backup_auth_response">Google returned an unexpected authorization response. No backup was changed.</string>
 </resources>

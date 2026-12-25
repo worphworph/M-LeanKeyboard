@@ -23,6 +23,11 @@ public final class DictionaryEntriesActivity extends Activity {
     private ListView list;
     private TextView status;
     private Button search;
+    private ArrayAdapter<String> listAdapter;
+    private List<String> displayedLabels=new ArrayList<>();
+    private Button[] tabs;
+    private android.view.View[] tabIndicators;
+    private int tabAccent;
     private DictionaryEntryCategory category=DictionaryEntryCategory.ALL;
     private List<LocalWordStore.StoredEntry> visible = new ArrayList<>();
 
@@ -34,7 +39,7 @@ public final class DictionaryEntriesActivity extends Activity {
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(24),dp(12),dp(24),dp(12));
         LinearLayout bar=new LinearLayout(this);bar.setOrientation(LinearLayout.HORIZONTAL);
-        query=new EditText(this);query.setHint(R.string.dictionary_entries_search);
+        query=new EditText(this);query.setId(android.view.View.generateViewId());query.setHint(R.string.dictionary_entries_search);
         query.setSingleLine(true);
         query.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         query.setImeOptions(EditorInfo.IME_ACTION_SEARCH|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
@@ -42,39 +47,55 @@ public final class DictionaryEntriesActivity extends Activity {
         query.setSaveEnabled(false);
         if(Build.VERSION.SDK_INT>=26)query.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
         bar.addView(query,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
-        search=new Button(this);search.setText(R.string.dictionary_entries_search_button);
+        search=new Button(this);search.setId(android.view.View.generateViewId());search.setText(R.string.dictionary_entries_search_button);
         search.setOnClickListener(v->search(true));
         bar.addView(search,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(bar);
-        // Native radio buttons provide explicit selection and TV D-pad focus without keyboard icons.
-        RadioGroup filters=new RadioGroup(this);filters.setOrientation(RadioGroup.HORIZONTAL);
+        // A native, borderless TV tab strip: focus immediately selects the category.
+        // Each tab keeps normal button accessibility and a persistent themed underline.
+        LinearLayout strip=new LinearLayout(this);strip.setOrientation(LinearLayout.HORIZONTAL);
         int[] filterLabels={R.string.dictionary_filter_all,R.string.dictionary_filter_words,
                 R.string.dictionary_filter_emails,R.string.dictionary_filter_domains,
                 R.string.dictionary_filter_search,R.string.dictionary_filter_multiline};
         DictionaryEntryCategory[] categories=DictionaryEntryCategory.values();
+        tabs=new Button[categories.length];tabIndicators=new android.view.View[categories.length];
         for(int i=0;i<categories.length;i++){
-            RadioButton filter=new RadioButton(this);
-            filter.setId(android.view.View.generateViewId());
-            filter.setText(filterLabels[i]);
-            filter.setSingleLine(true);
-            filter.setTag(categories[i]);
-            filter.setMinWidth(dp(102));
-            filters.addView(filter,new RadioGroup.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
-            if(i==0)filters.check(filter.getId());
+            final DictionaryEntryCategory target=categories[i];
+            LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);
+            Button tab=new Button(this,null,android.R.attr.borderlessButtonStyle);
+            tab.setId(android.view.View.generateViewId());tab.setText(filterLabels[i]);
+            tab.setAllCaps(false);tab.setSingleLine(true);tab.setMinWidth(dp(102));
+            tab.setFocusable(true);tab.setClickable(true);
+            tab.setOnFocusChangeListener((view,focused)->{if(focused)activateCategory(target);});
+            tab.setOnClickListener(view->activateCategory(target));
+            item.addView(tab,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+            android.view.View underline=new android.view.View(this);
+            LinearLayout.LayoutParams indicatorParams=new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,dp(3));
+            indicatorParams.setMargins(dp(8),0,dp(8),0);
+            item.addView(underline,indicatorParams);
+            strip.addView(item,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+            tabs[i]=tab;tabIndicators[i]=underline;
+        }
+        android.util.TypedValue themeAccent=new android.util.TypedValue();
+        tabAccent=getTheme().resolveAttribute(android.R.attr.colorAccent,themeAccent,true)
+                ? (themeAccent.resourceId!=0?androidx.core.content.ContextCompat.getColor(this,themeAccent.resourceId):themeAccent.data)
+                : tabs[0].getCurrentTextColor();
+        for(int i=0;i<tabs.length;i++){
+            tabs[i].setNextFocusLeftId(tabs[Math.max(0,i-1)].getId());
+            tabs[i].setNextFocusRightId(tabs[Math.min(tabs.length-1,i+1)].getId());
+            tabs[i].setNextFocusUpId(search.getId());
         }
         HorizontalScrollView filterScroll=new HorizontalScrollView(this);
         filterScroll.setFillViewport(true);filterScroll.setHorizontalScrollBarEnabled(false);
-        filterScroll.addView(filters,new android.widget.FrameLayout.LayoutParams(
+        filterScroll.setFocusable(false);
+        filterScroll.addView(strip,new android.widget.FrameLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(filterScroll,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
-        filters.setOnCheckedChangeListener((group,checked)->{
-            RadioButton selected=group.findViewById(checked);
-            if(selected==null)return;
-            category=(DictionaryEntryCategory)selected.getTag();
-            search(false);
-        });
         status=new TextView(this);status.setTextSize(15);status.setPadding(0,dp(4),0,dp(4));root.addView(status);
-        list=new ListView(this);list.setItemsCanFocus(false);list.setFocusable(true);
+        list=new ListView(this);list.setId(android.view.View.generateViewId());list.setItemsCanFocus(false);list.setFocusable(true);
+        listAdapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<String>());
+        list.setAdapter(listAdapter);
         list.setOnItemClickListener((parent,view,position,id)->{
             if(position>=0&&position<visible.size())confirm(visible.get(position));
         });
@@ -86,14 +107,39 @@ public final class DictionaryEntriesActivity extends Activity {
             }
             return false;
         });
+        updateTabSelection();
         search(false);search.requestFocus();
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private void activateCategory(DictionaryEntryCategory target){
+        if(target==category || listAdapter==null)return; // focus then OK does not repeat search
+        category=target;
+        updateTabSelection();
+        search(false);
+        if(!visible.isEmpty())list.setSelection(0);
+    }
+    private void updateTabSelection(){
+        int selected=category.ordinal();
+        for(int i=0;i<tabs.length;i++){
+            boolean active=i==selected;
+            tabs[i].setSelected(active);
+            tabIndicators[i].setBackgroundColor(active?tabAccent:android.graphics.Color.TRANSPARENT);
+        }
+        int current=tabs[selected].getId();
+        search.setNextFocusDownId(current);query.setNextFocusDownId(current);
+        list.setNextFocusUpId(current);
+    }
     private void search(boolean focusResults){
         visible=LocalWordStore.get(this).search(query.getText().toString(),category);
         List<String> labels=new ArrayList<>(visible.size());
         for(LocalWordStore.StoredEntry entry:visible)labels.add(entry.word);
-        list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels));
+        if(!displayedLabels.equals(labels)){
+            listAdapter.setNotifyOnChange(false);
+            listAdapter.clear();listAdapter.addAll(labels);listAdapter.notifyDataSetChanged();
+            displayedLabels=labels;
+        }
+        list.setFocusable(!visible.isEmpty());
+        for(Button tab:tabs)tab.setNextFocusDownId(visible.isEmpty()?tab.getId():list.getId());
         status.setText(visible.isEmpty()?getString(R.string.dictionary_entries_empty):getString(R.string.dictionary_entries_count,visible.size()));
         if(focusResults){
             InputMethodManager ime=(InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);

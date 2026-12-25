@@ -128,7 +128,9 @@ public final class DictionaryBackupActivity extends Activity {
                     code.setText(getString(R.string.dictionary_backup_code,s.verificationUrl,s.userCode));
                     schedulePoll(id,secret);
                 });
-            }catch(Exception e){main.post(()->finishAuth(false));}
+            }catch(GoogleDeviceAuthorization.AuthorizationFailure error){
+                main.post(()->finishAuthFailure(error.failure,error.httpStatus,"device_begin"));
+            }catch(Exception e){main.post(()->finishAuthFailure(GoogleDeviceAuthorization.Failure.OTHER,0,"device_begin"));}
         });
     }
     private void schedulePoll(String id,String secret){
@@ -140,13 +142,32 @@ public final class DictionaryBackupActivity extends Activity {
                 GoogleDeviceAuthorization.Poll result=authorization.poll(active,SystemClock.elapsedRealtime());
                 if(result.status==GoogleDeviceAuthorization.Status.AUTHORIZED){
                     boolean ok=!stopped&&DictionaryBackupRuntime.saveAuthorization(this,id,secret,result.refreshToken);
-                    main.post(()->finishAuth(ok));
+                    main.post(()->{
+                        if(ok)finishAuth(true);
+                        else finishAuthFailure(GoogleDeviceAuthorization.Failure.OTHER,0,"local_authorization_store");
+                    });
                 }else if(result.status==GoogleDeviceAuthorization.Status.WAIT||result.status==GoogleDeviceAuthorization.Status.PENDING||
                     result.status==GoogleDeviceAuthorization.Status.SLOW_DOWN){
                     main.post(()->schedulePoll(id,secret));
-                }else main.post(()->finishAuth(false));
+                }else main.post(()->finishAuthFailure(result.failure,result.httpStatus,"token_poll"));
             });
         },Math.max(1,active.nextPollMillis()-SystemClock.elapsedRealtime()));
+    }
+    private void finishAuthFailure(GoogleDeviceAuthorization.Failure reason,int statusCode,String stage){
+        if(stopped)return;
+        // Stage names are fixed call-site literals; reason is a closed enum; never log request or response.
+        android.util.Log.i("MLeanDrive", "stage="+stage+" http="+statusCode+" reason="+reason.name());
+        finishAuth(false);
+        switch(reason){
+            case INVALID_SCOPE:status.setText(R.string.dictionary_backup_invalid_scope);break;
+            case INVALID_CLIENT:status.setText(R.string.dictionary_backup_invalid_client);break;
+            case DENIED:status.setText(R.string.dictionary_backup_auth_denied);break;
+            case EXPIRED:status.setText(R.string.dictionary_backup_auth_expired);break;
+            case QUOTA:status.setText(R.string.dictionary_backup_auth_quota);break;
+            case NETWORK:status.setText(R.string.dictionary_backup_auth_network);break;
+            case INVALID_RESPONSE:status.setText(R.string.dictionary_backup_auth_response);break;
+            default:break;
+        }
     }
     private void finishAuth(boolean ok){
         if(stopped)return;

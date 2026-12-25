@@ -29,13 +29,17 @@ public final class DictionaryBackupRuntime {
         };
     }
     private static DictionaryBackupCoordinator coordinator(Context c)throws Exception{
-        AndroidDictionaryBackupOAuth.Config config=new AndroidDictionaryBackupOAuth(c).load();
+        BackupOAuthRecord config=new AndroidDictionaryBackupOAuth(c).load();
         if(config==null)throw new IllegalStateException("not_configured");
         // Refresh only after the coordinator has determined that network is required.
         DictionaryBackupCoordinator.Remote remote=new DictionaryBackupCoordinator.Remote(){
-            GoogleDriveAppData delegate;
-            private GoogleDriveAppData drive()throws Exception{
-                if(delegate==null)delegate=new GoogleDriveAppData(new GoogleDeviceAuthorization(config.clientId,config.clientSecret).accessToken(config.refresh));
+            DictionaryBackupCoordinator.Remote delegate;
+            private DictionaryBackupCoordinator.Remote drive()throws Exception{
+                if(delegate==null){
+                    String access=new GoogleDeviceAuthorization(config.clientId,config.clientSecret,config.scope).accessToken(config.refresh);
+                    delegate=GoogleDeviceAuthorization.LEGACY_SCOPE.equals(config.scope)?
+                            new GoogleDriveAppData(access):new GoogleDriveVisibleBackup(access);
+                }
                 return delegate;
             }
             public String latest()throws Exception{return drive().latest();}
