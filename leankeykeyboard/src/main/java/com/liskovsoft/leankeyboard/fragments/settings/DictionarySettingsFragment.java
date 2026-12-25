@@ -8,7 +8,7 @@ import android.os.Bundle;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.leanback.widget.GuidanceStylist.Guidance;
-import com.liskovsoft.leankeyboard.R;
+import com.liskovsoft.leankeykeyboard.R;
 import com.liskovsoft.leankeyboard.backup.DictionaryBackupActivity;
 import com.liskovsoft.leankeyboard.ime.LocalWordStore;
 import com.liskovsoft.leankeyboard.utils.LeanKeyPreferences;

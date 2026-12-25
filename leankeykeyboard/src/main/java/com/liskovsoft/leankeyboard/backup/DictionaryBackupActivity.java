@@ -8,7 +8,7 @@ import android.os.SystemClock;
 import android.text.InputType;
 import android.view.inputmethod.EditorInfo;
 import android.widget.*;
-import com.liskovsoft.leankeyboard.R;
+import com.liskovsoft.leankeykeyboard.R;
 import java.text.DateFormat;
 import java.util.Date;
 import java.util.Arrays;

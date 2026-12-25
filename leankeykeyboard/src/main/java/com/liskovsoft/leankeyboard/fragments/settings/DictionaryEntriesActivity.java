@@ -11,7 +11,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
 import android.widget.*;
-import com.liskovsoft.leankeyboard.R;
+import com.liskovsoft.leankeykeyboard.R;
 import com.liskovsoft.leankeyboard.ime.LocalWordStore;
 import java.util.ArrayList;
 import java.util.List;
