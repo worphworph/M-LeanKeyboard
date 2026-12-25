@@ -33,7 +33,7 @@ final class ClipboardPanel extends LinearLayout {
         setGravity(Gravity.CENTER);
         setPadding(dp(8), dp(2), dp(8), dp(2));
         this.panelHeight = panelHeight;
-        int chrome = dp(22) + dp(24) + getPaddingTop() + getPaddingBottom();
+        int chrome = dp(24) + getPaddingTop() + getPaddingBottom();
         navigation = new ClipboardGridNavigation(
                 ClipboardPanelLayout.gridColumns(panelWidth - getPaddingLeft() - getPaddingRight(), dp(144)),
                 ClipboardPanelLayout.gridRows(panelHeight, chrome, dp(64)));
@@ -82,13 +82,7 @@ final class ClipboardPanel extends LinearLayout {
         int selected = navigation.selected();
         int first = navigation.pageStart();
         int end = Math.min(entries.size(), first + navigation.pageSize());
-        String range = entries.isEmpty() ? "" : "  •  " + (first + 1) + "–" + end + "/" + entries.size();
-        TextView title = text(getResources().getString(R.string.clipboard_title) + range, 15, false);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        title.setGravity(Gravity.CENTER);
-        title.setBackgroundColor(Color.TRANSPARENT);
-        title.setIncludeFontPadding(false);
-        addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, dp(22)));
+        String range = entries.isEmpty() ? "  •  0" : "  •  " + (first + 1) + "–" + end + "/" + entries.size();
         if (confirmClear) {
             row(getResources().getString(R.string.clipboard_confirm_clear), false);
             row(getResources().getString(confirmAction == 0 ? R.string.clipboard_cancel : R.string.clipboard_clear_all), true);
@@ -101,7 +95,7 @@ final class ClipboardPanel extends LinearLayout {
             empty.setBackgroundColor(Color.TRANSPARENT);
             addView(empty, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
         } else {
-            int tileHeight = (panelHeight - dp(22) - dp(24) - getPaddingTop() - getPaddingBottom()) /
+            int tileHeight = (panelHeight - dp(24) - getPaddingTop() - getPaddingBottom()) /
                     navigation.rows - dp(4);
             for (int r = 0; r < navigation.rows; r++) {
                 LinearLayout line = new LinearLayout(getContext());
@@ -143,7 +137,7 @@ final class ClipboardPanel extends LinearLayout {
                 : "OK  •  " + getResources().getString(R.string.clipboard_paste) + "       ↓  •  ⋯";
         if (actionsFocused && end < entries.size()) footerLabel += "    ↓ " + (end + 1) + "–" +
                 Math.min(entries.size(), end + navigation.pageSize());
-        TextView footer = text(footerLabel, 15, actionsFocused);
+        TextView footer = text(getResources().getString(R.string.clipboard_title) + range + "     ·     " + footerLabel, 15, actionsFocused);
         footer.setGravity(Gravity.CENTER);
         footer.setIncludeFontPadding(false);
         addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, dp(24)));

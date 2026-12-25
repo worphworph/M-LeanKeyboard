@@ -1043,6 +1043,14 @@ public class LeanbackKeyboardController implements LeanbackKeyboardContainer.Voi
 
     }
 
+    public void refreshInputPreview() {
+        if (mContainer != null) mContainer.refreshInputPreview();
+    }
+
+    public void clearInputPreview() {
+        if (mContainer != null) mContainer.clearInputPreview();
+    }
+
     public void setHideWhenPhysicalKeyboardUsed(boolean hide) {
         mHideKeyboardWhenPhysicalKeyboardUsed = hide;
     }

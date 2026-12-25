@@ -29,6 +29,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
+import android.widget.TextView;
 import android.widget.RelativeLayout.LayoutParams;
 import androidx.core.content.ContextCompat;
 import com.liskovsoft.leankeyboard.addons.keyboards.KeyboardManager.KeyboardData;
@@ -112,6 +113,9 @@ public class LeanbackKeyboardContainer {
     private View mSuggestionsBg;
     private HorizontalScrollView mSuggestionsContainer;
     private boolean mSuggestionsEnabled;
+    private boolean mFieldAllowsSuggestions;
+    private boolean mInputPreviewEnabled;
+    private TextView mInputPreview;
     private boolean mForceDisableSuggestions;
     private Keyboard mSymKeyboard;
     private KeyFocus mTempKeyInfo = new KeyFocus();
@@ -123,7 +127,6 @@ public class LeanbackKeyboardContainer {
     private VoiceListener mVoiceListener;
     private Float mX;
     private Float mY;
-    private String mLabel;
 
     public LeanbackKeyboardContainer(Context context) {
         mContext = (LeanbackImeService) context;
@@ -135,6 +138,7 @@ public class LeanbackKeyboardContainer {
         mSuggestionsBg = mRootView.findViewById(R.id.candidate_background);
         mSuggestionsContainer = (HorizontalScrollView) mRootView.findViewById(R.id.suggestions_container);
         mSuggestions = (LinearLayout) mSuggestionsContainer.findViewById(R.id.suggestions);
+        mInputPreview = mSuggestionsContainer.findViewById(R.id.input_preview);
         mMainKeyboardView = (LeanbackKeyboardView) mRootView.findViewById(R.id.main_keyboard);
         mVoiceButtonView = (RecognizerView) mRootView.findViewById(R.id.voice);
         mVoiceButtonView.setSpeechLevelSource(mNativeSpeechLevel);
@@ -236,6 +240,8 @@ public class LeanbackKeyboardContainer {
         closeDictation();
         closeClipboardPanel();
         dismissMiniKeyboard();
+        clearInputPreview();
+        clearSuggestions();
         mSelectorAnimator.cancel();
         setTouchStateInternal(TOUCH_STATE_NO_TOUCH);
         mMainKeyboardView.setFocus(-1, false);
@@ -292,6 +298,10 @@ public class LeanbackKeyboardContainer {
             mInitialMainKeyboard = mAbcKeyboard;
         }
 
+        mInputPreviewEnabled = EditorPreviewPolicy.allowsPreview(info.inputType, info.imeOptions,
+                info.fieldName, info.hintText, info.label);
+        mFieldAllowsSuggestions = EditorPreviewPolicy.allowsSuggestions(info.inputType, info.imeOptions,
+                info.fieldName, info.hintText, info.label);
         mSuggestionsEnabled = true;
         mAutoEnterSpaceEnabled = false;
         mVoiceEnabled = true;
@@ -326,11 +336,7 @@ public class LeanbackKeyboardContainer {
                 mInitialMainKeyboard = mAbcKeyboard;
         }
 
-        if (mSuggestionsEnabled) {
-            if ((info.inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) {
-                mSuggestionsEnabled = false;
-            }
-        }
+        mSuggestionsEnabled = mSuggestionsEnabled && mFieldAllowsSuggestions;
 
         // NOTE: bug fix: any field: first char in upper case
         //if (!mAutoEnterSpaceEnabled) {
@@ -498,7 +504,7 @@ public class LeanbackKeyboardContainer {
     }
 
     public void setSuggestionsEnabled(boolean enabled) {
-        mSuggestionsEnabled = enabled;
+        mSuggestionsEnabled = enabled && mFieldAllowsSuggestions;
         mForceDisableSuggestions = !enabled;
     }
 
@@ -950,7 +956,8 @@ public class LeanbackKeyboardContainer {
         closeDictation();
         closeClipboardPanel();
         setImeOptions(mContext.getResources(), info);
-        mLabel = LeanbackUtils.getEditorLabel(info);
+        clearInputPreview();
+        clearSuggestions();
     }
 
     @SuppressLint("NewApi")
@@ -961,7 +968,11 @@ public class LeanbackKeyboardContainer {
         mCopyButton.setVisibility(View.VISIBLE);
         clearSuggestions();
         LayoutParams params = (LayoutParams) mKeyboardsContainer.getLayoutParams();
-        if (mSuggestionsEnabled) {
+        mInputPreview.setVisibility(mInputPreviewEnabled ? View.VISIBLE : View.GONE);
+        mInputPreview.setMaxWidth(Math.max(1, (int) (mContext.getResources().getDisplayMetrics().widthPixels *
+                (mSuggestionsEnabled ? 0.46f : 0.80f))));
+        mThemeManager.updateSuggestionsTheme();
+        if (mSuggestionsEnabled || mInputPreviewEnabled) {
             params.removeRule(RelativeLayout.ALIGN_PARENT_TOP);
             mSuggestionsContainer.setVisibility(View.VISIBLE);
             mSuggestionsBg.setVisibility(View.VISIBLE);
@@ -1316,8 +1327,10 @@ public class LeanbackKeyboardContainer {
     }
 
     public void updateSuggestions(ArrayList<String> suggestions) {
-        addUserInputToSuggestions(suggestions);
-
+        if (!mSuggestionsEnabled) {
+            clearSuggestions();
+            return;
+        }
         int oldCount = mSuggestions.getChildCount();
         int newCount = suggestions.size();
         if (newCount < oldCount) {
@@ -1343,24 +1356,28 @@ public class LeanbackKeyboardContainer {
         mThemeManager.updateSuggestionsTheme();
     }
 
-    /**
-     * Useful for password fields
-     */
-    private void addUserInputToSuggestions(ArrayList<String> suggestions) {
+    public void clearInputPreview() {
+        mInputPreview.setText("");
+    }
+
+    public void refreshInputPreview() {
+        // Recheck the current editor before touching its InputConnection.
+        EditorInfo info = mContext.getCurrentInputEditorInfo();
+        if (!mInputPreviewEnabled || info == null ||
+                !EditorPreviewPolicy.allowsPreview(info.inputType, info.imeOptions,
+                        info.fieldName, info.hintText, info.label)) {
+            clearInputPreview();
+            return;
+        }
         InputConnection connection = mContext.getCurrentInputConnection();
-
-        if (connection != null) {
-            String editorText = LeanbackUtils.getEditorText(connection);
-
-            if (editorText.isEmpty()) {
-                editorText = mLabel;
-            }
-
-            if (suggestions.size() == 0) {
-                suggestions.add(editorText);
-            } else {
-                suggestions.set(0, editorText);
-            }
+        if (connection == null) { clearInputPreview(); return; }
+        try {
+            CharSequence before = connection.getTextBeforeCursor(EditorPreviewPolicy.BEFORE_LIMIT, 0);
+            CharSequence after = connection.getTextAfterCursor(EditorPreviewPolicy.AFTER_LIMIT, 0);
+            String value = EditorPreviewPolicy.preview(before, after);
+            if (!TextUtils.equals(mInputPreview.getText(), value)) mInputPreview.setText(value);
+        } catch (RuntimeException ignored) {
+            clearInputPreview();
         }
     }
 

@@ -106,6 +106,8 @@ public class ThemeManager {
     }
 
     private void applySuggestionsColors(int candidateFontColor) {
+        android.widget.TextView preview = mRootView.findViewById(R.id.input_preview);
+        if (preview != null) preview.setTextColor(ContextCompat.getColor(mContext, candidateFontColor));
         LinearLayout suggestions = mRootView.findViewById(R.id.suggestions);
 
         if (suggestions != null) {

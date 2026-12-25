@@ -11,9 +11,9 @@ public class ClipboardPanelLayoutTest {
     }
     @Test public void normalTvShowsTenTilesEvenAtTwoTimesDensity() {
         assertEquals(5, ClipboardPanelLayout.gridColumns(1920 - 32, 288));
-        assertEquals(2, ClipboardPanelLayout.gridRows(400, 100, 128));
+        assertEquals(2, ClipboardPanelLayout.gridRows(400, 56, 128));
         assertEquals(5, ClipboardPanelLayout.gridColumns(1920 - 24, 216));
-        assertEquals(2, ClipboardPanelLayout.gridRows(400, 75, 96));
+        assertEquals(2, ClipboardPanelLayout.gridRows(400, 42, 96));
     }
     @Test public void smallerLayoutsAdaptWithoutZeroDimensions() {
         assertEquals(3, ClipboardPanelLayout.gridColumns(450, 144));

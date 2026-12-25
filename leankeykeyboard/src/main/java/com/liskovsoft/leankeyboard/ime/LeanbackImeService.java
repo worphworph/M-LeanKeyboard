@@ -86,12 +86,24 @@ public class LeanbackImeService extends KeyMapperImeService {
         public void handleMessage(Message msg) {
             if (msg.what == MSG_SUGGESTIONS_CLEAR && mShouldClearSuggestions) {
                 mSuggestionsFactory.clearSuggestions();
-                mKeyboardController.updateSuggestions(mSuggestionsFactory.getSuggestions());
+                if (mRelayViewActive) {
+                    mKeyboardController.updateSuggestions(mSuggestionsFactory.getSuggestions());
+                    requestPreviewRefresh();
+                }
                 mShouldClearSuggestions = false;
             }
 
         }
     };
+
+    private final Runnable previewRefresh = () -> {
+        if (mRelayViewActive && mKeyboardController != null) mKeyboardController.refreshInputPreview();
+    };
+
+    private void requestPreviewRefresh() {
+        mHandler.removeCallbacks(previewRefresh);
+        if (mRelayViewActive) mHandler.postDelayed(previewRefresh, 24);
+    }
 
     private InputListener mInputListener = this::handleTextEntry;
 
@@ -364,6 +376,7 @@ public class LeanbackImeService extends KeyMapperImeService {
                 }
                 mEnterSpaceBeforeCommitting = false;
                 clearSuggestionsDelayed();
+                requestPreviewRefresh();
             } catch (RuntimeException ignored) {
                 Log.i(TAG, "history paste: native request failed");
                 showHistoryPasteFailure();
@@ -391,6 +404,7 @@ public class LeanbackImeService extends KeyMapperImeService {
             if (connection == null || !connection.commitText(text, 1)) return false;
             mEnterSpaceBeforeCommitting = false;
             clearSuggestionsDelayed();
+            requestPreviewRefresh();
             return true;
         } catch (RuntimeException ignored) {
             return false;
@@ -445,6 +459,11 @@ public class LeanbackImeService extends KeyMapperImeService {
                     updateSuggestions = insertDictationText(mEditorGeneration, text == null ? null : text.toString());
                     break;
                 case InputListener.ENTRY_TYPE_SUGGESTION:
+                    // Only actual selectable completions may enter this path, not the passive preview.
+                    EditorInfo current = getCurrentInputEditorInfo();
+                    if (text == null || !mKeyboardController.areSuggestionsEnabled() || current == null ||
+                            !EditorPreviewPolicy.allowsSuggestions(current.inputType, current.imeOptions,
+                                    current.fieldName, current.hintText, current.label)) return;
                     clearSuggestionsDelayed();
                     if (!mSuggestionsFactory.shouldSuggestionsAmend()) {
                         connection.deleteSurroundingText(LeanbackUtils.getCharLengthBeforeCursor(connection), LeanbackUtils.getCharLengthAfterCursor(connection));
@@ -545,10 +564,20 @@ public class LeanbackImeService extends KeyMapperImeService {
                     updateSuggestions = true;
             }
 
-            if (mKeyboardController.areSuggestionsEnabled() && updateSuggestions) {
-                mKeyboardController.updateSuggestions(mSuggestionsFactory.getSuggestions());
+            if (updateSuggestions && mRelayViewActive) {
+                requestPreviewRefresh();
+                if (mKeyboardController.areSuggestionsEnabled()) {
+                    mKeyboardController.updateSuggestions(mSuggestionsFactory.getSuggestions());
+                }
             }
         }
+    }
+
+    @Override
+    public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
+                                  int candidatesStart, int candidatesEnd) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
+        requestPreviewRefresh();
     }
 
     @Override
@@ -561,7 +590,10 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onDisplayCompletions(CompletionInfo[] infos) {
-        if (mKeyboardController.areSuggestionsEnabled()) {
+        EditorInfo info = getCurrentInputEditorInfo();
+        if (mRelayViewActive && mKeyboardController.areSuggestionsEnabled() && info != null &&
+                EditorPreviewPolicy.allowsSuggestions(info.inputType, info.imeOptions,
+                        info.fieldName, info.hintText, info.label)) {
             mShouldClearSuggestions = false;
             mHandler.removeMessages(123);
             mSuggestionsFactory.onDisplayCompletions(infos);
@@ -597,6 +629,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     public void onFinishInputView(boolean finishingInput) {
         if (mKeyboardController != null && mKeyboardController.isClipboardPanelOpen()) Log.i(TAG, "clipboard history finishInputView finishing=" + finishingInput);
         mRelayViewActive = false;
+        mHandler.removeCallbacks(previewRefresh);
         stopRelay();
         ++mEditorGeneration;
         if (mKeyboardController != null) mKeyboardController.closeDictation();
@@ -699,11 +732,13 @@ public class LeanbackImeService extends KeyMapperImeService {
     public void onStartInput(EditorInfo info, boolean restarting) {
         if (mKeyboardController != null && mKeyboardController.isClipboardPanelOpen()) Log.i(TAG, "clipboard history startInput restarting=" + restarting);
         mRelayViewActive = false;
+        mHandler.removeCallbacks(previewRefresh);
         stopRelay();
         ++mEditorGeneration;
         if (mKeyboardController != null) mKeyboardController.closeDictation();
         if (mKeyboardController != null) mKeyboardController.closeClipboardPanel();
         super.onStartInput(info, restarting);
+        mHandler.removeMessages(MSG_SUGGESTIONS_CLEAR);
         mEnterSpaceBeforeCommitting = false;
         mSuggestionsFactory.onStartInput(info);
         mKeyboardController.onStartInput(info);
@@ -719,6 +754,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         ensureRelay(false);
 
         mKeyboardController.onStartInputView();
+        mKeyboardController.refreshInputPreview();
         sendBroadcast(new Intent(IME_OPEN));
         if (mKeyboardController.areSuggestionsEnabled()) {
             mSuggestionsFactory.createSuggestions();
@@ -763,18 +799,26 @@ public class LeanbackImeService extends KeyMapperImeService {
     @Override
     public void onFinishInput() {
         mRelayViewActive = false;
+        mHandler.removeCallbacks(previewRefresh);
         stopRelay();
         ++mEditorGeneration;
-        if (mKeyboardController != null) mKeyboardController.closeDictation();
+        if (mKeyboardController != null) {
+            mKeyboardController.clearInputPreview();
+            mKeyboardController.closeDictation();
+        }
         super.onFinishInput();
     }
 
     @Override
     public void onDestroy() {
         mRelayViewActive = false;
+        mHandler.removeCallbacks(previewRefresh);
         stopRelay();
         ++mEditorGeneration;
-        if (mKeyboardController != null) mKeyboardController.closeDictation();
+        if (mKeyboardController != null) {
+            mKeyboardController.clearInputPreview();
+            mKeyboardController.closeDictation();
+        }
         super.onDestroy();
     }
 
