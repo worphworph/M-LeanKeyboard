@@ -17,7 +17,8 @@ import java.util.List;
 final class ClipboardPanel extends LinearLayout {
     private final ClipboardGridNavigation navigation;
     private final KeyboardThemePalette palette;
-    private static final float TILE_TEXT_SIZE_SP=13f, ACTION_TEXT_SIZE_SP=15f;
+    private static final float TILE_TEXT_SIZE_SP=12f, ACTION_TEXT_SIZE_SP=15f;
+    private static final int SURFACE_CORNER_DP=5;
     private final int panelHeight;
     private final ClipboardHistory history;
     private final LeanbackImeService service;
@@ -65,27 +66,22 @@ final class ClipboardPanel extends LinearLayout {
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);
         applySurface(view,focused,header,action);
-        // Native nine-patch background has its own padding; keep clipboard geometry explicit.
+        // Keep clipboard geometry explicit in every focus state.
         view.setPadding(dp(10),0,dp(10),0);
         return view;
     }
 
     private void applySurface(TextView view,boolean focused,boolean header,int action) {
-        android.graphics.drawable.GradientDrawable base=new android.graphics.drawable.GradientDrawable();
-        base.setColor(header?palette.headerBackground():palette.cardBackground());
-        base.setCornerRadius(dp(5));
-        base.setStroke(dp(1),focused?(header?palette.headerFocusedStroke(action):palette.focusedStroke())
+        // One exact geometry, fill and outline in both states. Native selector
+        // alpha is already composited by the palette, so no second drawable.
+        android.graphics.drawable.GradientDrawable surface=new android.graphics.drawable.GradientDrawable();
+        surface.setColor(header
+                ? (focused?palette.focusedHeaderBackground():palette.headerBackground())
+                : (focused?palette.focusedBackground():palette.cardBackground()));
+        surface.setCornerRadius(dp(SURFACE_CORNER_DP));
+        surface.setStroke(dp(1),focused?(header?palette.headerFocusedStroke(action):palette.focusedStroke())
                 :(header?palette.headerStroke():palette.cardStroke()));
-        if(focused){
-            // The exact same nine-patch selector used by the native keyboard. No blended grey fill.
-            android.graphics.drawable.Drawable selector=androidx.core.content.ContextCompat.getDrawable(getContext(),R.drawable.key_selector);
-            if(selector!=null){
-                view.setBackground(new android.graphics.drawable.LayerDrawable(
-                        new android.graphics.drawable.Drawable[]{base,selector.mutate()}));
-                return;
-            }
-        }
-        view.setBackground(base);
+        view.setBackground(surface);
     }
 
     private void row(CharSequence value,boolean focused) {

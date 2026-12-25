@@ -23,16 +23,17 @@ public final class KeyboardThemePalette {
         this.selectorFocus = selectorFocus;
     }
 
-    /** Use exactly the existing keyboard and candidate surfaces, never a separate lightened palette. */
-    public int cardBackground() { return keyboardBackground; }
+    /** Subtle 5% elevation toward the native key-label tone; dark themes lighten,
+     * light themes darken. The panel itself stays the exact keyboard color. */
+    public int cardBackground() { return composite((13 << 24) | (keyText & 0x00ffffff), keyboardBackground); }
     public int headerBackground() { return candidateBackground; }
     public int cardStroke() { return selector; }
     public int headerStroke() { return selector; }
     // Exact existing key-label color gives a clear outline around the native selector.
     public int focusedStroke() { return keyText; }
 
-    /** Center of the native key selector is represented by its existing theme selector color.
-     * Only used for contrast validation; the view uses the actual native drawable. */
+    /** Preserve the native selector center color and 15% alpha, using the same
+     * rounded shape as the idle surface instead of a differently shaped nine-patch. */
     public int focusedBackground() { return composite(selector,cardBackground()); }
     public int focusedHeaderBackground() { return composite(selector,headerBackground()); }
 

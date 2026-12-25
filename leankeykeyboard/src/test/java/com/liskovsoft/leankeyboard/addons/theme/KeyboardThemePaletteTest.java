@@ -10,7 +10,14 @@ public final class KeyboardThemePaletteTest {
             {0xffbfbfbf,0xffbfbfbf,0xff7dc7c0,0xff171616}};
         for(int[] r:rows) {
             KeyboardThemePalette p=new KeyboardThemePalette(r[0],r[1],r[2],r[3],r[2],0xff30c6b4,0x26eeeeee,0x66eeeeee);
-            assertEquals(r[0],p.keyboardBackground);assertEquals(r[0],p.cardBackground());
+            assertEquals(r[0],p.keyboardBackground);
+            assertNotEquals(r[0],p.cardBackground());
+            for(int shift:new int[]{16,8,0}){
+                int background=(r[0]>>>shift)&255, label=(r[3]>>>shift)&255;
+                int surface=(p.cardBackground()>>>shift)&255;
+                assertEquals((label*13+background*242+127)/255,surface);
+                assertTrue(Math.abs(surface-background)<=13);
+            }
             assertEquals(r[1],p.headerBackground());assertEquals(r[3],p.keyText);
             assertEquals(0x26eeeeee,p.cardStroke());assertEquals(0x26eeeeee,p.headerStroke());
             assertEquals(r[3],p.focusedStroke());
