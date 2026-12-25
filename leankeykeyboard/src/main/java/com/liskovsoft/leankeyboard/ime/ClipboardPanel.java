@@ -18,7 +18,7 @@ final class ClipboardPanel extends LinearLayout {
     private final ClipboardGridNavigation navigation;
     private final KeyboardThemePalette palette;
     private static final float TILE_TEXT_SIZE_SP=12f, ACTION_TEXT_SIZE_SP=15f;
-    private static final int SURFACE_CORNER_DP=5;
+    private static final int SURFACE_CORNER_DP=5, HEADER_DP=24, ROW_GAP_DP=4, COLUMN_GAP_DP=6;
     private final int panelHeight;
     private final ClipboardHistory history;
     private final LeanbackImeService service;
@@ -35,12 +35,12 @@ final class ClipboardPanel extends LinearLayout {
         this.editorGeneration = service.editorGeneration();
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER);
-        setPadding(dp(8), dp(2), dp(8), dp(2));
+        setPadding(dp(8), dp(4), dp(8), dp(4));
         this.panelHeight = panelHeight;
-        int chrome = dp(24) + getPaddingTop() + getPaddingBottom();
+        int chrome = dp(HEADER_DP) + getPaddingTop() + getPaddingBottom();
         navigation = new ClipboardGridNavigation(
                 ClipboardPanelLayout.gridColumns(panelWidth - getPaddingLeft() - getPaddingRight(), dp(144)),
-                ClipboardPanelLayout.gridRows(panelHeight, chrome, dp(64)));
+                ClipboardPanelLayout.gridRows(panelHeight, chrome, dp(64) + dp(ROW_GAP_DP)));
         // Theme is resolved once per opening, from the same palette as the active keyboard.
         palette = ThemeManager.currentPalette(service);
         setBackgroundColor(palette.keyboardBackground);
@@ -79,7 +79,7 @@ final class ClipboardPanel extends LinearLayout {
                 ? (focused?palette.focusedHeaderBackground():palette.headerBackground())
                 : (focused?palette.focusedBackground():palette.cardBackground()));
         surface.setCornerRadius(dp(SURFACE_CORNER_DP));
-        surface.setStroke(dp(1),focused?(header?palette.headerFocusedStroke(action):palette.focusedStroke())
+        surface.setStroke(dp(1),focused?palette.focusedStroke()
                 :(header?palette.headerStroke():palette.cardStroke()));
         view.setBackground(surface);
     }
@@ -135,24 +135,24 @@ final class ClipboardPanel extends LinearLayout {
         }
         TextView header=text(headerText,ACTION_TEXT_SIZE_SP,actionsFocused,true,action);
         header.setGravity(Gravity.CENTER);header.setIncludeFontPadding(false);
-        addView(header,new LayoutParams(LayoutParams.MATCH_PARENT,dp(24)));
+        addView(header,new LayoutParams(LayoutParams.MATCH_PARENT,dp(HEADER_DP)));
 
         if (entries.isEmpty()) {
             TextView empty = text(getResources().getString(R.string.clipboard_empty), ACTION_TEXT_SIZE_SP, false);
             empty.setGravity(Gravity.CENTER);
             empty.setBackgroundColor(Color.TRANSPARENT);
-            addView(empty, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+            addView(empty, gridRowParams());
         } else {
-            int tileHeight = (panelHeight - dp(24) - getPaddingTop() - getPaddingBottom()) /
-                    navigation.rows - dp(4);
+            int tileHeight = ClipboardPanelLayout.minimumGridRowHeight(panelHeight, dp(HEADER_DP),
+                    getPaddingTop(), getPaddingBottom(), navigation.rows, dp(ROW_GAP_DP));
             for (int r = 0; r < navigation.rows; r++) {
                 LinearLayout line = new LinearLayout(getContext());
                 line.setOrientation(HORIZONTAL);
-                addView(line, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+                addView(line, gridRowParams());
                 for (int col = 0; col < navigation.columns; col++) {
                     int index = first + r * navigation.columns + col;
                     LayoutParams params = new LayoutParams(0, LayoutParams.MATCH_PARENT, 1);
-                    params.setMargins(dp(3), dp(2), dp(3), dp(2));
+                    params.setMargins(0, 0, ClipboardPanelLayout.gapAfterColumn(col, navigation.columns, dp(COLUMN_GAP_DP)), 0);
                     if (index < entries.size()) {
                         ClipboardHistory.Entry entry = entries.get(index);
                         String preview = entry.text.replace('\r', ' ').replace('\n', ' ');
@@ -175,6 +175,14 @@ final class ClipboardPanel extends LinearLayout {
             }
         }
 
+    }
+
+    /** Every row shares header's exact outer edges. A leading vertical gap
+     * gives equal spacing from header to first row and between all rows. */
+    private LayoutParams gridRowParams() {
+        LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
+        params.topMargin = dp(ROW_GAP_DP);
+        return params;
     }
 
     boolean onRemoteKeyUp(int code) {

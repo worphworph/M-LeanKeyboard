@@ -1,7 +1,7 @@
 <resources>
     <string name="dictionary_entries_title">Search learned entries</string>
     <string name="dictionary_entries_search">Find a word, email or host</string>
-    <string name="dictionary_entries_search_button">Search</string>
+    <string name="dictionary_entries_search_button">SEARCH</string>
     <string name="dictionary_entries_count">Matching entries: %1$d</string>
     <string name="dictionary_entries_empty">No matching learned entries</string>
     <string name="dictionary_entries_remove">Remove entry</string>
@@ -19,8 +19,12 @@
     <string name="dictionary_filter_domains">Domains</string>
     <string name="dictionary_filter_search">Search</string>
     <string name="dictionary_filter_multiline">Long text</string>
-    <string name="dictionary_clear_category">Clear category</string>
-    <string name="dictionary_clear_category_confirm">Clear all %2$d entries in %1$s, including entries hidden by the current search? Words in other categories will be kept there. Existing encrypted backups are unchanged and may restore old entries.</string>
+    <string name="dictionary_clear_category">CLEAR</string>
+    <string name="dictionary_clear_category_confirm">Clear all %2$d local entries in %1$s, including entries hidden by the current search? Words in other categories will be kept there. Existing encrypted Drive backups are kept. An older backup may restore deleted entries.</string>
+    <string name="dictionary_clear_all_confirm">Clear all %1$d locally learned entries, including entries hidden by the current search? Existing encrypted Drive backups are kept. An older backup may restore deleted entries.</string>
+    <string name="dictionary_all_empty">The local dictionary is empty.</string>
+    <string name="dictionary_all_changed">The dictionary changed. Review the new count and confirm again.</string>
+    <string name="dictionary_all_cleared">Local dictionary cleared.</string>
     <string name="dictionary_category_empty">This category is empty.</string>
     <string name="dictionary_category_changed">The category changed. Review the new count and confirm again.</string>
     <string name="dictionary_category_cleared">Category cleared.</string>

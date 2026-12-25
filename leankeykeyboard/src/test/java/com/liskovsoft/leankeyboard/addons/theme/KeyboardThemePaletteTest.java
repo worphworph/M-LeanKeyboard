@@ -18,7 +18,8 @@ public final class KeyboardThemePaletteTest {
                 assertEquals((label*13+background*242+127)/255,surface);
                 assertTrue(Math.abs(surface-background)<=13);
             }
-            assertEquals(r[1],p.headerBackground());assertEquals(r[3],p.keyText);
+            assertEquals(p.cardBackground(),p.headerBackground());
+            assertEquals(p.focusedBackground(),p.focusedHeaderBackground());assertEquals(r[3],p.keyText);
             assertEquals(0x26eeeeee,p.cardStroke());assertEquals(0x26eeeeee,p.headerStroke());
             assertEquals(r[3],p.focusedStroke());
             assertEquals(r[2],p.headerActionAccent(0));assertEquals(0xff30c6b4,p.headerActionAccent(5));
@@ -27,7 +28,7 @@ public final class KeyboardThemePaletteTest {
             assertNotEquals(p.headerBackground(),p.focusedHeaderBackground());
             for(int action=0;action<8;action++){
                 int accent=p.headerActionAccent(action),stroke=p.headerFocusedStroke(action);
-                assertTrue(stroke==accent||stroke==p.keyText);
+                assertEquals(p.focusedStroke(),stroke);
                 assertTrue(KeyboardThemePalette.contrast(stroke,p.focusedHeaderBackground())>=3.0);
                 for(boolean focused:new boolean[]{false,true}){
                     int color=p.headerActionText(action,focused);

@@ -1,7 +1,7 @@
 <resources>
     <string name="dictionary_entries_title">Przeszukaj zapisane wpisy</string>
     <string name="dictionary_entries_search">Znajdź słowo, e-mail lub domenę</string>
-    <string name="dictionary_entries_search_button">Szukaj</string>
+    <string name="dictionary_entries_search_button">SZUKAJ</string>
     <string name="dictionary_entries_count">Pasujące wpisy: %1$d</string>
     <string name="dictionary_entries_empty">Brak pasujących wpisów</string>
     <string name="dictionary_entries_remove">Usuń wpis</string>
@@ -19,8 +19,12 @@
     <string name="dictionary_filter_domains">Domeny</string>
     <string name="dictionary_filter_search">Wyszukiwanie</string>
     <string name="dictionary_filter_multiline">Dłuższy tekst</string>
-    <string name="dictionary_clear_category">Wyczyść kategorię</string>
-    <string name="dictionary_clear_category_confirm">Usunąć wszystkie wpisy z kategorii %1$s (%2$d), również te niewidoczne w wynikach bieżącego wyszukiwania? Słowa zapisane w innych kategoriach pozostaną tam. Istniejące zaszyfrowane kopie nie zmienią się i mogą przywrócić starsze wpisy.</string>
+    <string name="dictionary_clear_category">WYCZYŚĆ</string>
+    <string name="dictionary_clear_category_confirm">Usunąć lokalnie wszystkie wpisy z kategorii %1$s (%2$d), również te niewidoczne w wynikach bieżącego wyszukiwania? Słowa zapisane w innych kategoriach pozostaną tam. Istniejące zaszyfrowane kopie na dysku pozostaną. Starsza kopia może przywrócić usunięte wpisy.</string>
+    <string name="dictionary_clear_all_confirm">Usunąć wszystkie lokalnie wyuczone wpisy (%1$d), również te niewidoczne w wynikach bieżącego wyszukiwania? Istniejące zaszyfrowane kopie na dysku pozostaną. Starsza kopia może przywrócić usunięte wpisy.</string>
+    <string name="dictionary_all_empty">Lokalny słownik jest pusty.</string>
+    <string name="dictionary_all_changed">Słownik zmienił się. Sprawdź nową liczbę wpisów i potwierdź ponownie.</string>
+    <string name="dictionary_all_cleared">Lokalny słownik wyczyszczony.</string>
     <string name="dictionary_category_empty">Ta kategoria jest pusta.</string>
     <string name="dictionary_category_changed">Kategoria zmieniła się. Sprawdź nową liczbę wpisów i potwierdź ponownie.</string>
     <string name="dictionary_category_cleared">Kategoria wyczyszczona.</string>

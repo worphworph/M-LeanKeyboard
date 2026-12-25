@@ -48,14 +48,20 @@ public final class DictionaryEntriesActivity extends Activity {
         if(Build.VERSION.SDK_INT>=26)query.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
         bar.addView(query,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
         search=new Button(this);search.setId(android.view.View.generateViewId());search.setText(R.string.dictionary_entries_search_button);
-        search.setOnClickListener(v->search(true));
+        search.setAllCaps(true);search.setOnClickListener(v->search(true));
         bar.addView(search,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
         clearCategory=new Button(this);clearCategory.setId(android.view.View.generateViewId());
-        clearCategory.setText(R.string.dictionary_clear_category);clearCategory.setAllCaps(false);
-        clearCategory.setVisibility(android.view.View.GONE);
+        clearCategory.setText(R.string.dictionary_clear_category);clearCategory.setAllCaps(true);
         clearCategory.setOnClickListener(v->confirmCategoryClear(category));
         clearCategory.setNextFocusLeftId(search.getId());
         bar.addView(clearCategory,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+        // Two native buttons: one compact measured width and height.
+        int unspecified=android.view.View.MeasureSpec.makeMeasureSpec(0,android.view.View.MeasureSpec.UNSPECIFIED);
+        search.measure(unspecified,unspecified);clearCategory.measure(unspecified,unspecified);
+        int buttonWidth=Math.max(search.getMeasuredWidth(),clearCategory.getMeasuredWidth());
+        int buttonHeight=Math.max(search.getMeasuredHeight(),clearCategory.getMeasuredHeight());
+        search.setLayoutParams(new LinearLayout.LayoutParams(buttonWidth,buttonHeight));
+        clearCategory.setLayoutParams(new LinearLayout.LayoutParams(buttonWidth,buttonHeight));
         root.addView(bar);
         // A native, borderless TV tab strip: focus immediately selects the category.
         // Each tab keeps normal button accessibility and a persistent themed underline.
@@ -134,9 +140,7 @@ public final class DictionaryEntriesActivity extends Activity {
         int current=tabs[selected].getId();
         search.setNextFocusDownId(current);query.setNextFocusDownId(current);
         list.setNextFocusUpId(current);
-        boolean clearable=category.isClearable();
-        clearCategory.setVisibility(clearable?android.view.View.VISIBLE:android.view.View.GONE);
-        search.setNextFocusRightId(clearable?clearCategory.getId():search.getId());
+        search.setNextFocusRightId(clearCategory.getId());
         clearCategory.setNextFocusDownId(current);
     }
     private void search(boolean focusResults){
@@ -159,28 +163,30 @@ public final class DictionaryEntriesActivity extends Activity {
     }
     private void confirmCategoryClear(DictionaryEntryCategory target){
         // Only explicit button activation opens this dialog. It never clears on focus or tab movement.
-        if(target==null||target!=category||!target.isClearable())return;
+        if(target==null||target!=category)return;
         LocalWordStore store=LocalWordStore.get(this);
         LocalWordStore.CategoryClearPreview preview=store.prepareCategoryClear(target);
         if(preview==null||preview.count==0){
-            Toast.makeText(this,R.string.dictionary_category_empty,Toast.LENGTH_SHORT).show();
+            Toast.makeText(this,target==DictionaryEntryCategory.ALL?R.string.dictionary_all_empty:R.string.dictionary_category_empty,Toast.LENGTH_SHORT).show();
             return;
         }
         AlertDialog dialog=new AlertDialog.Builder(this)
                 .setTitle(R.string.dictionary_clear_category)
-                .setMessage(getString(R.string.dictionary_clear_category_confirm,tabs[target.ordinal()].getText(),preview.count))
+                .setMessage(target==DictionaryEntryCategory.ALL
+                        ?getString(R.string.dictionary_clear_all_confirm,preview.count)
+                        :getString(R.string.dictionary_clear_category_confirm,tabs[target.ordinal()].getText(),preview.count))
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(R.string.dictionary_clear_category,(d,w)->{
                     if(category!=target){search(false);return;}
                     LocalWordStore.CategoryClearResult result=store.clearCategory(preview);
                     search(false);
                     if(result==LocalWordStore.CategoryClearResult.STALE){
-                        Toast.makeText(this,R.string.dictionary_category_changed,Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this,target==DictionaryEntryCategory.ALL?R.string.dictionary_all_changed:R.string.dictionary_category_changed,Toast.LENGTH_SHORT).show();
                         clearCategory.post(()->confirmCategoryClear(target)); // new count and explicit consent after dialog closes
                     }else if(result==LocalWordStore.CategoryClearResult.FAILED){
                         Toast.makeText(this,R.string.dictionary_entries_changed,Toast.LENGTH_SHORT).show();
                     }else if(result==LocalWordStore.CategoryClearResult.CLEARED){
-                        Toast.makeText(this,R.string.dictionary_category_cleared,Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this,target==DictionaryEntryCategory.ALL?R.string.dictionary_all_cleared:R.string.dictionary_category_cleared,Toast.LENGTH_SHORT).show();
                     }
                 }).create();
         // Repeated OK while the dialog opens cannot accidentally confirm deletion by default.

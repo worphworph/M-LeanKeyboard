@@ -33,7 +33,13 @@ public class DictionaryCategoryClearPlanTest {
         assertEquals(1,e.changes.size());assertSame(email,e.changes.get(0).before);assertNull(e.changes.get(0).after);
         assertEquals(1,h.changes.size());assertSame(host,h.changes.get(0).before);assertNull(h.changes.get(0).after);
         assertTrue(DictionaryCategoryClearPlan.create(DictionaryEntryCategory.SEARCH,rows).changes.isEmpty());
-        assertNull(DictionaryCategoryClearPlan.create(DictionaryEntryCategory.ALL,rows));
+        DictionaryCategoryClearPlan all=DictionaryCategoryClearPlan.create(DictionaryEntryCategory.ALL,rows);
+        assertEquals(3,all.changes.size());for(DictionaryCategoryClearPlan.Change change:all.changes)assertNull(change.after);
+        assertTrue(all.stillMatches(rows));
+        assertFalse(all.stillMatches(Arrays.asList(email,host,word("new",1))));
+        assertFalse(all.stillMatches(Arrays.asList(email,host)));
+        assertFalse(all.stillMatches(Arrays.asList(email,host,word,word("added",4))));
+        assertTrue(DictionaryCategoryClearPlan.create(DictionaryEntryCategory.ALL,Collections.emptyList()).changes.isEmpty());
         assertNull(DictionaryCategoryClearPlan.create(null,rows));
     }
     @Test public void countIncludesHiddenMatchesAndStaleIdentityCannotClear(){

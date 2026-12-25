@@ -16,4 +16,13 @@ final class ClipboardPanelLayout {
         return Math.max(1, Math.min(2, Math.max(0, height - fixedChrome) /
                 Math.max(1, minimumTileHeight)));
     }
+    // LinearLayout distributes remainder pixels between rows; floor is safe for text sizing.
+    static int minimumGridRowHeight(int height, int header, int top, int bottom, int rows, int gap) {
+        if (rows <= 0) return 0;
+        return Math.max(0, height - header - top - bottom - rows * gap) / rows;
+    }
+
+    static int gapAfterColumn(int column, int columns, int gap) {
+        return column >= 0 && column < columns - 1 ? Math.max(0, gap) : 0;
+    }
 }

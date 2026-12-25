@@ -123,11 +123,14 @@ public final class LocalWordStore {
     /** The confirmed category snapshot must still match. Commit one private preference transaction;
      * only after success replace the exact in-memory records. No network or backup deletion. */
     public synchronized CategoryClearResult clearCategory(CategoryClearPreview preview){
-        if(preview==null||!preview.category.isClearable())return CategoryClearResult.FAILED;
+        if(preview==null)return CategoryClearResult.FAILED;
         synchronized(dictionary){
             DictionaryCategoryClearPlan plan=preview.plan;
             if(!plan.stillMatches(dictionary.snapshot()))return CategoryClearResult.STALE;
             if(plan.changes.isEmpty())return CategoryClearResult.EMPTY;
+            // ALL reuses the original atomic local clear after exact snapshot validation.
+            if(plan.category==DictionaryEntryCategory.ALL)
+                return clear()?CategoryClearResult.CLEARED:CategoryClearResult.FAILED;
             SharedPreferences.Editor write=prefs.edit();
             for(DictionaryCategoryClearPlan.Change change:plan.changes){
                 String key=LocalWordLearning.key(change.before);

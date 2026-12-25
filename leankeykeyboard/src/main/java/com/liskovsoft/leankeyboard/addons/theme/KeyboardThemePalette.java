@@ -26,7 +26,7 @@ public final class KeyboardThemePalette {
     /** Subtle 5% elevation toward the native key-label tone; dark themes lighten,
      * light themes darken. The panel itself stays the exact keyboard color. */
     public int cardBackground() { return composite((13 << 24) | (keyText & 0x00ffffff), keyboardBackground); }
-    public int headerBackground() { return candidateBackground; }
+    public int headerBackground() { return cardBackground(); }
     public int cardStroke() { return selector; }
     public int headerStroke() { return selector; }
     // Exact existing key-label color gives a clear outline around the native selector.
@@ -50,8 +50,7 @@ public final class KeyboardThemePalette {
         return contrast(accent,background)>=4.5?accent:keyText;
     }
     public int headerFocusedStroke(int action){
-        int accent=headerActionAccent(action);
-        return contrast(accent,focusedHeaderBackground())>=3.0?accent:focusedStroke();
+        return focusedStroke();
     }
 
     private static int composite(int over, int under) {
