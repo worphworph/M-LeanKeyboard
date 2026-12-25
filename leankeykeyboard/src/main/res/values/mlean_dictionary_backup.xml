@@ -1,0 +1,29 @@
+<resources>
+    <string name="dictionary_backup_title">Dictionary backup</string>
+    <string name="dictionary_backup_intro">Encrypted learned dictionary only. No passwords or clipboard history. Set up a personal Google TV OAuth client, then keep the recovery passphrase outside this device; it is required after reinstall.</string>
+    <string name="dictionary_backup_unsupported">Backup requires Android 8 or later.</string>
+    <string name="dictionary_backup_client_id">Google TV OAuth client ID</string>
+    <string name="dictionary_backup_client_secret">Google TV OAuth client secret</string>
+    <string name="dictionary_backup_connect">Connect Google Drive</string>
+    <string name="dictionary_backup_recovery">Recovery passphrase (at least 12 characters)</string>
+    <string name="dictionary_backup_create">Create new encrypted backup</string>
+    <string name="dictionary_backup_restore">Restore latest backup</string>
+    <string name="dictionary_backup_restore_confirm">Restore replaces the local learned dictionary with the verified decrypted backup. An older backup may restore entries you previously deleted. Continue?</string>
+    <string name="dictionary_backup_sync">Sync now</string>
+    <string name="dictionary_backup_daily">Automatic daily backup only when changed</string>
+    <string name="dictionary_backup_last">Last successful sync: %1$s</string>
+    <string name="dictionary_backup_never">Never</string>
+    <string name="dictionary_backup_client_required">Enter both OAuth client values from your Google Cloud project.</string>
+    <string name="dictionary_backup_connect_confirm">Connect your Google account using the app-specific Drive scope? Reconnecting requires restoring the existing backup before another upload.</string>
+    <string name="dictionary_backup_code">Open %1$s on your phone and enter code %2$s. Confirm access there.</string>
+    <string name="dictionary_backup_wait">Working…</string>
+    <string name="dictionary_backup_connected">Connected. Create a new backup only if no backup exists, or restore the existing one using its passphrase.</string>
+    <string name="dictionary_backup_failed">Operation failed or is not configured. No automatic overwrite.</string>
+    <string name="dictionary_backup_passphrase_short">Choose a recovery passphrase of at least 12 characters.</string>
+    <string name="dictionary_backup_saved">Encrypted backup verified</string>
+    <string name="dictionary_backup_restored">Dictionary restored</string>
+    <string name="dictionary_backup_unchanged">No dictionary changes to upload</string>
+    <string name="dictionary_backup_restore_required">An existing or newer backup requires explicit restoration first. Nothing was overwritten.</string>
+    <string name="dictionary_backup_recovery_confirm">Repeat passphrase for a new backup</string>
+    <string name="dictionary_backup_passphrase_mismatch">Recovery passphrases do not match.</string>
+</resources>

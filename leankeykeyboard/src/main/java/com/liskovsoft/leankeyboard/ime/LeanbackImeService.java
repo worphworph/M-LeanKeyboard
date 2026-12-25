@@ -43,6 +43,96 @@ public class LeanbackImeService extends KeyMapperImeService {
     private LeanbackKeyboardController mKeyboardController;
     private boolean mShouldClearSuggestions = true;
     private LeanbackSuggestionsFactory mSuggestionsFactory;
+    private LocalWordStore mLocalWordStore;
+    private int mLearningSelectionStart = -1, mLearningSelectionEnd = -1;
+
+    private boolean learningAllowed() {
+        EditorInfo info = getCurrentInputEditorInfo();
+        LeanKeyPreferences prefs = LeanKeyPreferences.instance(this);
+        return mRelayViewActive && prefs.getLocalLearningEnabled() && prefs.getSuggestionsEnabled()
+                && info != null && LocalWordLearning.eligible(info.inputType, info.imeOptions, info.fieldName, info.hintText, info.label, info.privateImeOptions);
+    }
+
+    private LocalWordStore words() {
+        if (mLocalWordStore == null) mLocalWordStore = LocalWordStore.get(this);
+        EditorInfo info=getCurrentInputEditorInfo();
+        if (info!=null) mLocalWordStore.dictionary.setMode(LocalWordLearning.modeFor(info.inputType));
+        return mLocalWordStore;
+    }
+
+    private void resetLearning() {
+        if (mLocalWordStore != null) mLocalWordStore.dictionary.reset();
+    }
+    private void invalidateLearning() {
+        if (mLocalWordStore != null) mLocalWordStore.dictionary.invalidate();
+    }
+    private boolean selection(InputConnection c) {
+        CharSequence selected = c.getSelectedText(0);
+        return (selected != null && selected.length() > 0)
+                || (mLearningSelectionStart >= 0 && mLearningSelectionEnd >= 0 && mLearningSelectionStart != mLearningSelectionEnd);
+    }
+    private void commitTypedKey(InputConnection c, int keyCode, CharSequence text) {
+        boolean eligible = learningAllowed() && keyCode != LeanbackKeyboardView.NOT_A_KEY && text != null
+                && text.toString().codePointCount(0, text.length()) == 1;
+        CharSequence before = null, after = null;
+        boolean selected = true;
+        if (eligible) {
+            try {
+                before = c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1, 0);
+                after = c.getTextAfterCursor(1, 0);
+                selected = selection(c);
+            } catch(RuntimeException ignored) { eligible = false; }
+        }
+        boolean accepted = c.commitText(text, 1);
+        if (!eligible || !accepted) { invalidateLearning(); return; }
+        try {
+            CharSequence actual = c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1, 0);
+            if (actual == null || before == null) { invalidateLearning(); return; }
+            String expected=before.toString()+text;
+            if(expected.length()>LocalWordLearning.MAX_CHARS+1) expected=expected.substring(expected.length()-LocalWordLearning.MAX_CHARS-1);
+            if(!actual.toString().equals(expected)) { invalidateLearning(); return; }
+            words().record(words().dictionary.acceptedKey(text.toString(),before,after,selected));
+        } catch(RuntimeException ignored) { invalidateLearning(); }
+    }
+    private String completedLearningWord(InputConnection c) {
+        if (!learningAllowed() || mLocalWordStore == null) { resetLearning(); return null; }
+        try {
+            return words().dictionary.explicitCommit(c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0),
+                    c.getTextAfterCursor(1,0),selection(c));
+        } catch(RuntimeException ignored) { invalidateLearning(); return null; }
+    }
+    private void refreshSuggestionRows() {
+        java.util.List<String> learned = java.util.Collections.emptyList();
+        if (learningAllowed() && mLocalWordStore != null) {
+            try {
+                InputConnection c = getCurrentInputConnection();
+                LocalWordLearning d = words().dictionary;
+                if (c != null && !d.prefix().isEmpty() && d.matches(c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0),
+                        c.getTextAfterCursor(1,0),selection(c))) {
+                    learned = d.suggestions(d.prefix(),4);
+                }
+            } catch(RuntimeException ignored) { invalidateLearning(); }
+        }
+        mKeyboardController.updateSuggestions(mSuggestionsFactory.getSuggestions(learned));
+    }
+    private void selectLearned(InputConnection c, CharSequence suggestion) {
+        if (!learningAllowed() || mLocalWordStore == null) return;
+        LocalWordLearning d = words().dictionary;
+        try {
+            String prefix = d.prefix();
+            if (prefix.isEmpty() || !d.suggestions(prefix,4).contains(suggestion.toString())
+                    || !d.matches(c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0),c.getTextAfterCursor(1,0),selection(c))) return;
+            c.beginBatchEdit();
+            try {
+                String value=suggestion.toString();
+                boolean accepted;
+                if (value.startsWith(prefix)) accepted=c.commitText(value.substring(prefix.length()),1);
+                else accepted=c.deleteSurroundingText(prefix.length(),0) && c.commitText(suggestion,1);
+                if (accepted) words().record(value);
+            } finally { c.endBatchEdit(); }
+        } catch(RuntimeException ignored) {}
+        finally { invalidateLearning(); }
+    }
     public static final String COMMAND_RESTART = "restart";
     private boolean mForceShowKbd;
     private ClipboardHistory mClipboardHistory;
@@ -87,7 +177,7 @@ public class LeanbackImeService extends KeyMapperImeService {
             if (msg.what == MSG_SUGGESTIONS_CLEAR && mShouldClearSuggestions) {
                 mSuggestionsFactory.clearSuggestions();
                 if (mRelayViewActive) {
-                    mKeyboardController.updateSuggestions(mSuggestionsFactory.getSuggestions());
+                    refreshSuggestionRows();
                     requestPreviewRefresh();
                 }
                 mShouldClearSuggestions = false;
@@ -216,6 +306,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     boolean selectAllText() {
+        invalidateLearning();
         if (!canDictate()) return false;
         InputConnection connection = getCurrentInputConnection();
         try {
@@ -224,6 +315,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     boolean beginTextSelection() {
+        invalidateLearning();
         android.view.inputmethod.ExtractedText text = selectionSnapshot();
         if (text == null) return false;
         selectionGeneration = mEditorGeneration;
@@ -233,6 +325,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     boolean extendTextSelection(int direction) {
+        invalidateLearning();
         if (selectionGeneration != mEditorGeneration || (direction != -1 && direction != 1)) return false;
         android.view.inputmethod.ExtractedText text = selectionSnapshot();
         if (text == null) return false;
@@ -303,6 +396,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     boolean copySelectedText() {
+        invalidateLearning();
         try {
             InputConnection connection = getCurrentInputConnection();
             CharSequence selection = connection == null ? null : connection.getSelectedText(0);
@@ -324,6 +418,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     void pasteClipboard(InputListener listener) {
+        invalidateLearning();
         ClipboardManager manager = clipboardManager();
         if (manager == null || listener == null || getCurrentInputConnection() == null) return;
         try {
@@ -342,6 +437,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     boolean pasteHistoryText(long generation, String text) {
+        invalidateLearning();
         if (generation != mEditorGeneration || !isClipboardHistoryAllowed() || !ClipboardHistory.valid(text)) return false;
         if (getCurrentInputConnection() == null || !copyHistoryText(text)) return false;
         // Android/WebView may accept commitText without actually updating the editor.
@@ -368,6 +464,7 @@ public class LeanbackImeService extends KeyMapperImeService {
                     showHistoryPasteFailure();
                     return;
                 }
+                invalidateLearning();
                 boolean sent = connection.performContextMenuAction(android.R.id.paste);
                 Log.i(TAG, "history paste: native request accepted=" + sent);
                 if (!sent) {
@@ -398,6 +495,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     boolean insertDictationText(long editorGeneration, String text) {
+        invalidateLearning();
         if (editorGeneration != mEditorGeneration || !canDictate() || text == null || text.trim().isEmpty()) return false;
         InputConnection connection = getCurrentInputConnection();
         try {
@@ -420,18 +518,20 @@ public class LeanbackImeService extends KeyMapperImeService {
         final InputConnection connection = getCurrentInputConnection();
         if (connection != null) {
             boolean updateSuggestions;
+            if (type != InputListener.ENTRY_TYPE_STRING && type != InputListener.ENTRY_TYPE_SUGGESTION && type != InputListener.ENTRY_TYPE_ACTION) invalidateLearning();
             switch (type) {
                 case InputListener.ENTRY_TYPE_STRING:
                     clearSuggestionsDelayed();
                     if (mEnterSpaceBeforeCommitting && mKeyboardController.enableAutoEnterSpace()) {
                         if (LeanbackUtils.isAlphabet(keyCode)) {
+                            invalidateLearning();
                             connection.commitText(" ", 1);
                         }
 
                         mEnterSpaceBeforeCommitting = false;
                     }
 
-                    connection.commitText(text, 1);
+                    commitTypedKey(connection,keyCode,text);
                     updateSuggestions = true;
                     if (keyCode == LeanbackKeyboardView.ASCII_PERIOD) {
                         mEnterSpaceBeforeCommitting = true;
@@ -465,6 +565,13 @@ public class LeanbackImeService extends KeyMapperImeService {
                             !EditorPreviewPolicy.allowsSuggestions(current.inputType, current.imeOptions,
                                     current.fieldName, current.hintText, current.label)) return;
                     clearSuggestionsDelayed();
+                    if (mSuggestionsFactory.isLearnedRow(keyCode, text)) {
+                        selectLearned(connection, text);
+                        mEnterSpaceBeforeCommitting = false;
+                        updateSuggestions = true;
+                        break;
+                    }
+                    invalidateLearning();
                     if (!mSuggestionsFactory.shouldSuggestionsAmend()) {
                         connection.deleteSurroundingText(LeanbackUtils.getCharLengthBeforeCursor(connection), LeanbackUtils.getCharLengthAfterCursor(connection));
                     } else {
@@ -476,7 +583,9 @@ public class LeanbackImeService extends KeyMapperImeService {
                     connection.commitText(text, 1);
                     mEnterSpaceBeforeCommitting = true;
                 case InputListener.ENTRY_TYPE_ACTION:  // User presses Go, Send, Search etc
+                    String completed = type == InputListener.ENTRY_TYPE_ACTION ? completedLearningWord(connection) : null;
                     boolean result = sendDefaultEditorAction(true);
+                    if (result && completed != null && mLocalWordStore != null) mLocalWordStore.record(completed);
 
                     if (result) {
                         hideWindow(); // SmartYouTubeTV: hide kbd on search page fix
@@ -567,7 +676,7 @@ public class LeanbackImeService extends KeyMapperImeService {
             if (updateSuggestions && mRelayViewActive) {
                 requestPreviewRefresh();
                 if (mKeyboardController.areSuggestionsEnabled()) {
-                    mKeyboardController.updateSuggestions(mSuggestionsFactory.getSuggestions());
+                    refreshSuggestionRows();
                 }
             }
         }
@@ -577,6 +686,9 @@ public class LeanbackImeService extends KeyMapperImeService {
     public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
                                   int candidatesStart, int candidatesEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
+        mLearningSelectionStart = newSelStart;
+        mLearningSelectionEnd = newSelEnd;
+        if (newSelStart != newSelEnd || newSelStart < oldSelStart || newSelStart > oldSelStart + 2) invalidateLearning();
         requestPreviewRefresh();
     }
 
@@ -597,7 +709,7 @@ public class LeanbackImeService extends KeyMapperImeService {
             mShouldClearSuggestions = false;
             mHandler.removeMessages(123);
             mSuggestionsFactory.onDisplayCompletions(infos);
-            mKeyboardController.updateSuggestions(this.mSuggestionsFactory.getSuggestions());
+            refreshSuggestionRows();
         }
 
     }
@@ -627,6 +739,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onFinishInputView(boolean finishingInput) {
+        resetLearning();
         if (mKeyboardController != null && mKeyboardController.isClipboardPanelOpen()) Log.i(TAG, "clipboard history finishInputView finishing=" + finishingInput);
         mRelayViewActive = false;
         mHandler.removeCallbacks(previewRefresh);
@@ -730,6 +843,9 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onStartInput(EditorInfo info, boolean restarting) {
+        resetLearning();
+        mLearningSelectionStart = info == null ? -1 : info.initialSelStart;
+        mLearningSelectionEnd = info == null ? -1 : info.initialSelEnd;
         if (mKeyboardController != null && mKeyboardController.isClipboardPanelOpen()) Log.i(TAG, "clipboard history startInput restarting=" + restarting);
         mRelayViewActive = false;
         mHandler.removeCallbacks(previewRefresh);
@@ -746,6 +862,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
+        resetLearning();
         if (mKeyboardController != null && mKeyboardController.isClipboardPanelOpen()) Log.i(TAG, "clipboard history startInputView restarting=" + restarting);
         long started = System.nanoTime();
         super.onStartInputView(info, restarting);
@@ -758,7 +875,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         sendBroadcast(new Intent(IME_OPEN));
         if (mKeyboardController.areSuggestionsEnabled()) {
             mSuggestionsFactory.createSuggestions();
-            mKeyboardController.updateSuggestions(mSuggestionsFactory.getSuggestions());
+            refreshSuggestionRows();
 
             // NOTE: FileManager+ rename item fix: https://t.me/LeanKeyboard/931
             // NOTE: Code below deletes text that has selection.
@@ -798,6 +915,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onFinishInput() {
+        resetLearning();
         mRelayViewActive = false;
         mHandler.removeCallbacks(previewRefresh);
         stopRelay();
@@ -811,6 +929,7 @@ public class LeanbackImeService extends KeyMapperImeService {
 
     @Override
     public void onDestroy() {
+        resetLearning();
         mRelayViewActive = false;
         mHandler.removeCallbacks(previewRefresh);
         stopRelay();
@@ -823,6 +942,7 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     private void reInitKeyboard() {
+        resetLearning();
         initSettings();
 
         if (mKeyboardController != null) {

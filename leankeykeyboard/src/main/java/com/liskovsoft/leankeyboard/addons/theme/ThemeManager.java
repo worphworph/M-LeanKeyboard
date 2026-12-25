@@ -25,53 +25,52 @@ public class ThemeManager {
         mPrefs = LeanKeyPreferences.instance(mContext);
     }
 
-    public void updateKeyboardTheme() {
-        String currentThemeId = mPrefs.getCurrentTheme();
+    /** Resolve the same active preference and semantic resource colors for every keyboard surface. */
+    public static KeyboardThemePalette currentPalette(Context context) {
+        String themeId = LeanKeyPreferences.instance(context).getCurrentTheme();
+        String suffix = "";
+        if (!LeanKeyPreferences.THEME_DEFAULT.equals(themeId)) {
+            for (String row : context.getResources().getStringArray(R.array.keyboard_themes)) {
+                String[] parts = row.split("\\|", 2);
+                if (parts.length == 2 && themeId.equals(parts[1])) {
+                    suffix = "_" + themeId.toLowerCase(java.util.Locale.ROOT);
+                    break;
+                }
+            }
+        }
+        return new KeyboardThemePalette(
+                color(context, "keyboard_background", suffix, R.color.keyboard_background),
+                color(context, "candidate_background", suffix, R.color.candidate_background),
+                color(context, "enter_key_font_color", suffix, R.color.enter_key_font_color),
+                color(context, "key_text_default", suffix, R.color.key_text_default),
+                color(context, "candidate_font_color", suffix, R.color.candidate_font_color),
+                ContextCompat.getColor(context, R.color.ime_selector_color),
+                ContextCompat.getColor(context, R.color.ime_selector_focus_color));
+    }
 
-        if (LeanKeyPreferences.THEME_DEFAULT.equals(currentThemeId)) {
-            applyKeyboardColors(
-                    R.color.keyboard_background,
-                    R.color.candidate_background,
-                    R.color.enter_key_font_color,
-                    R.color.key_text_default
-            );
+    private static int color(Context context, String base, String suffix, int fallback) {
+        int resource = suffix.isEmpty() ? fallback : context.getResources()
+                .getIdentifier(base + suffix, "color", context.getPackageName());
+        return ContextCompat.getColor(context, resource == 0 ? fallback : resource);
+    }
+
+    public void updateKeyboardTheme() {
+        KeyboardThemePalette palette = currentPalette(mContext);
+        applyKeyboardColors(palette.keyboardBackground, palette.candidateBackground, palette.enterText, palette.keyText);
+        if (LeanKeyPreferences.THEME_DEFAULT.equals(mPrefs.getCurrentTheme())) {
             applyShiftDrawable(-1);
         } else {
             applyForTheme((String themeId) -> {
-                Resources resources = mContext.getResources();
-                int keyboardBackgroundResId = resources.getIdentifier("keyboard_background_" + themeId.toLowerCase(), "color", mContext.getPackageName());
-                int candidateBackgroundResId = resources.getIdentifier("candidate_background_" + themeId.toLowerCase(), "color", mContext.getPackageName());
-                int enterFontColorResId = resources.getIdentifier("enter_key_font_color_" + themeId.toLowerCase(), "color", mContext.getPackageName());
-                int keyTextColorResId = resources.getIdentifier("key_text_default_" + themeId.toLowerCase(), "color", mContext.getPackageName());
-
-                applyKeyboardColors(
-                        keyboardBackgroundResId,
-                        candidateBackgroundResId,
-                        enterFontColorResId,
-                        keyTextColorResId
-                );
-
-                int shiftLockOnResId = resources.getIdentifier("ic_ime_shift_lock_on_" + themeId.toLowerCase(), "drawable", mContext.getPackageName());
-
+                int shiftLockOnResId = mContext.getResources().getIdentifier(
+                        "ic_ime_shift_lock_on_" + themeId.toLowerCase(java.util.Locale.ROOT),
+                        "drawable", mContext.getPackageName());
                 applyShiftDrawable(shiftLockOnResId);
             });
         }
     }
 
     public void updateSuggestionsTheme() {
-        String currentTheme = mPrefs.getCurrentTheme();
-
-        if (LeanKeyPreferences.THEME_DEFAULT.equals(currentTheme)) {
-            applySuggestionsColors(
-                    R.color.candidate_font_color
-            );
-        } else {
-            applyForTheme((String themeId) -> {
-                Resources resources = mContext.getResources();
-                int candidateFontColorResId = resources.getIdentifier("candidate_font_color_" + themeId.toLowerCase(), "color", mContext.getPackageName());
-                applySuggestionsColors(candidateFontColorResId);
-            });
-        }
+        applySuggestionsColors(currentPalette(mContext).candidateText);
     }
 
     private void applyKeyboardColors(
@@ -83,31 +82,31 @@ public class ThemeManager {
         RelativeLayout rootLayout = mRootView.findViewById(R.id.root_ime);
 
         if (rootLayout != null) {
-            rootLayout.setBackgroundColor(ContextCompat.getColor(mContext, keyboardBackground));
+            rootLayout.setBackgroundColor(keyboardBackground);
         }
 
         View candidateLayout = mRootView.findViewById(R.id.candidate_background);
 
         if (candidateLayout != null) {
-            candidateLayout.setBackgroundColor(ContextCompat.getColor(mContext, candidateBackground));
+            candidateLayout.setBackgroundColor(candidateBackground);
         }
 
         Button enterButton = mRootView.findViewById(R.id.enter);
 
         if (enterButton != null) {
-            enterButton.setTextColor(ContextCompat.getColor(mContext, enterFontColor));
+            enterButton.setTextColor(enterFontColor);
         }
 
         LeanbackKeyboardView keyboardView = mRootView.findViewById(R.id.main_keyboard);
 
         if (keyboardView != null) {
-            keyboardView.setKeyTextColor(ContextCompat.getColor(mContext, keyTextColor));
+            keyboardView.setKeyTextColor(keyTextColor);
         }
     }
 
     private void applySuggestionsColors(int candidateFontColor) {
         android.widget.TextView preview = mRootView.findViewById(R.id.input_preview);
-        if (preview != null) preview.setTextColor(ContextCompat.getColor(mContext, candidateFontColor));
+        if (preview != null) preview.setTextColor(candidateFontColor);
         LinearLayout suggestions = mRootView.findViewById(R.id.suggestions);
 
         if (suggestions != null) {
@@ -121,7 +120,7 @@ public class ThemeManager {
                 Button candidateButton = child.findViewById(R.id.text);
 
                 if (candidateButton != null) {
-                    candidateButton.setTextColor(ContextCompat.getColor(mContext, candidateFontColor));
+                    candidateButton.setTextColor(candidateFontColor);
                 }
             }
         }

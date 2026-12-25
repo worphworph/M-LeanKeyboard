@@ -1,0 +1,29 @@
+<resources>
+    <string name="dictionary_backup_title">Kopia słownika</string>
+    <string name="dictionary_backup_intro">Tylko zaszyfrowany słownik wyuczonych słów. Bez haseł i historii schowka. Skonfiguruj własnego klienta OAuth Google TV. Zapisz hasło odzyskiwania poza urządzeniem; będzie potrzebne po ponownej instalacji.</string>
+    <string name="dictionary_backup_unsupported">Kopia wymaga Androida 8 lub nowszego.</string>
+    <string name="dictionary_backup_client_id">Identyfikator klienta OAuth Google TV</string>
+    <string name="dictionary_backup_client_secret">Sekret klienta OAuth Google TV</string>
+    <string name="dictionary_backup_connect">Połącz z Dyskiem Google</string>
+    <string name="dictionary_backup_recovery">Hasło odzyskiwania (minimum 12 znaków)</string>
+    <string name="dictionary_backup_create">Utwórz nową zaszyfrowaną kopię</string>
+    <string name="dictionary_backup_restore">Odtwórz najnowszą kopię</string>
+    <string name="dictionary_backup_restore_confirm">Odtworzenie zastąpi lokalny słownik zweryfikowaną, odszyfrowaną kopią. Starsza kopia może przywrócić wcześniej usunięte wpisy. Kontynuować?</string>
+    <string name="dictionary_backup_sync">Synchronizuj teraz</string>
+    <string name="dictionary_backup_daily">Automatyczna kopia raz dziennie, tylko po zmianie</string>
+    <string name="dictionary_backup_last">Ostatnia udana synchronizacja: %1$s</string>
+    <string name="dictionary_backup_never">Nigdy</string>
+    <string name="dictionary_backup_client_required">Wprowadź obie wartości klienta OAuth z własnego projektu Google Cloud.</string>
+    <string name="dictionary_backup_connect_confirm">Połączyć konto Google z dostępem wyłącznie do danych tej aplikacji? Ponowne połączenie wymaga odtworzenia istniejącej kopii przed wysłaniem kolejnej.</string>
+    <string name="dictionary_backup_code">Na telefonie otwórz %1$s i wpisz kod %2$s. Tam zatwierdź dostęp.</string>
+    <string name="dictionary_backup_wait">Pracuję…</string>
+    <string name="dictionary_backup_connected">Połączono. Utwórz nową kopię tylko jeśli żadna nie istnieje albo odtwórz istniejącą przy użyciu jej hasła.</string>
+    <string name="dictionary_backup_failed">Operacja nie powiodła się lub nie została skonfigurowana. Niczego automatycznie nie nadpisano.</string>
+    <string name="dictionary_backup_passphrase_short">Wybierz hasło odzyskiwania mające co najmniej 12 znaków.</string>
+    <string name="dictionary_backup_saved">Zaszyfrowana kopia zweryfikowana</string>
+    <string name="dictionary_backup_restored">Słownik odtworzony</string>
+    <string name="dictionary_backup_unchanged">Brak zmian słownika do wysłania</string>
+    <string name="dictionary_backup_restore_required">Istniejąca lub nowsza kopia wymaga najpierw jawnego odtworzenia. Niczego nie nadpisano.</string>
+    <string name="dictionary_backup_recovery_confirm">Powtórz hasło nowej kopii</string>
+    <string name="dictionary_backup_passphrase_mismatch">Hasła odzyskiwania nie są identyczne.</string>
+</resources>

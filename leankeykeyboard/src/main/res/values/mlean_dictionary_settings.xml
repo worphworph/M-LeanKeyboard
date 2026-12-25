@@ -1,0 +1,5 @@
+<resources>
+    <string name="dictionary_settings_title">Dictionary</string>
+    <string name="dictionary_settings_desc">Manage local learned suggestions and encrypted dictionary backup.</string>
+    <string name="dictionary_settings_backup">Google Drive backup, sync and restore</string>
+</resources>

@@ -16,6 +16,7 @@ public class LeanbackSuggestionsFactory {
     private InputMethodService mContext;
     private int mMode;
     private int mNumSuggestions;
+    private int mAppCount;
     private final ArrayList<String> mSuggestions = new ArrayList<>();
 
     public LeanbackSuggestionsFactory(InputMethodService context, int numSuggestions) {
@@ -25,6 +26,7 @@ public class LeanbackSuggestionsFactory {
 
     public void clearSuggestions() {
         mSuggestions.clear();
+        mAppCount=0;
     }
 
     public void createSuggestions() {
@@ -41,8 +43,24 @@ public class LeanbackSuggestionsFactory {
 
     }
 
-    public ArrayList<String> getSuggestions() {
-        return mSuggestions;
+    private final java.util.Map<Integer,String> mLearnedRows = new java.util.HashMap<>();
+
+    public ArrayList<String> getSuggestions(java.util.List<String> learned) {
+        ArrayList<String> result = new ArrayList<>();
+        for(int i=0;i<mAppCount && result.size()<mNumSuggestions;i++) result.add(mSuggestions.get(i));
+        mLearnedRows.clear();
+        for (String word : learned) {
+            if (result.size() >= mNumSuggestions) break;
+            if (result.contains(word) || mSuggestions.contains(word)) continue;
+            mLearnedRows.put(result.size(), word);
+            result.add(word);
+        }
+        for(int i=mAppCount;i<mSuggestions.size() && result.size()<mNumSuggestions;i++) result.add(mSuggestions.get(i));
+        return result;
+    }
+
+    public boolean isLearnedRow(int index, CharSequence text) {
+        return text != null && text.toString().equals(mLearnedRows.get(index));
     }
 
     public void onDisplayCompletions(CompletionInfo[] infos) {
@@ -56,6 +74,7 @@ public class LeanbackSuggestionsFactory {
 
         for (int i = 0; i < len && mSuggestions.size() < mNumSuggestions && !TextUtils.isEmpty(infos[i].getText()); ++i) {
             mSuggestions.add(i, infos[i].getText().toString());
+            mAppCount++;
         }
 
 

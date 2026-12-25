@@ -8,13 +8,16 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import androidx.core.content.ContextCompat;
+import com.liskovsoft.leankeyboard.addons.theme.KeyboardThemePalette;
+import com.liskovsoft.leankeyboard.addons.theme.ThemeManager;
 import com.liskovsoft.leankeykeyboard.R;
 import java.util.List;
 
 /** Modal local history overlay. DPAD events are routed by the keyboard controller. */
 final class ClipboardPanel extends LinearLayout {
     private final ClipboardGridNavigation navigation;
+    private final KeyboardThemePalette palette;
+    private final int focusedFill;
     private final int panelHeight;
     private final ClipboardHistory history;
     private final LeanbackImeService service;
@@ -37,7 +40,10 @@ final class ClipboardPanel extends LinearLayout {
         navigation = new ClipboardGridNavigation(
                 ClipboardPanelLayout.gridColumns(panelWidth - getPaddingLeft() - getPaddingRight(), dp(144)),
                 ClipboardPanelLayout.gridRows(panelHeight, chrome, dp(64)));
-        setBackgroundColor(ContextCompat.getColor(service, R.color.keyboard_background));
+        // Theme is resolved once per opening, from the same palette as the active keyboard.
+        palette = ThemeManager.currentPalette(service);
+        focusedFill = palette.focusedBackground();
+        setBackgroundColor(palette.keyboardBackground);
         setClickable(true);
         render();
     }
@@ -50,15 +56,15 @@ final class ClipboardPanel extends LinearLayout {
         TextView view = new TextView(getContext());
         view.setText(label);
         view.setTextSize(size);
-        view.setTextColor(ContextCompat.getColor(getContext(), R.color.key_text_default));
+        view.setTextColor(palette.keyText);
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);
         view.setPadding(dp(10), 0, dp(10), 0);
         android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
-        background.setColor(focused ? ContextCompat.getColor(getContext(), R.color.ime_selector_focus_color) : 0xff26323b);
+        background.setColor(focused ? focusedFill : palette.cardBackground());
         background.setCornerRadius(dp(5));
-        if (focused) background.setStroke(dp(1), 0xffb4c8d2);
+        background.setStroke(dp(1), focused ? palette.focusedStroke() : palette.cardStroke());
         view.setBackground(background);
         return view;
     }
@@ -111,7 +117,7 @@ final class ClipboardPanel extends LinearLayout {
                         TextView item = text((entry.pinned ? "★  " : "") + (index + 1) + ".  " + preview,
                                 14, index == selected && !navigation.inActions());
                         if (index == selected && navigation.inActions()) {
-                            ((android.graphics.drawable.GradientDrawable) item.getBackground()).setStroke(dp(1), 0xff8295a2);
+                            ((android.graphics.drawable.GradientDrawable) item.getBackground()).setStroke(dp(1), palette.linkedSelectionStroke());
                         }
                         item.setSingleLine(false);
                         item.setGravity(Gravity.TOP | Gravity.LEFT);

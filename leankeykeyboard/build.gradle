@@ -22,8 +22,8 @@ android {
         applicationId "com.worphworph.mleankeyboard"
         minSdkVersion project.properties.minSdkVersion
         targetSdkVersion project.properties.targetSdkVersion
-        versionCode 217
-        versionName "6.1.35-m13"
+        versionCode 218
+        versionName "6.1.35-m14"
 
         testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
 
@@ -80,6 +80,7 @@ dependencies {
         exclude group: 'com.android.support', module: 'support-annotations'
     })
     testImplementation project.properties.junitVersion
+    testImplementation 'org.json:json:20240303'
     implementation project.properties.appCompatXVersion
     implementation project.properties.leanbackCompatXVersion
     implementation project.properties.constraintXVersion

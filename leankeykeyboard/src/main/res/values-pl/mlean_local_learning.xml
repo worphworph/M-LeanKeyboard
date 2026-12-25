@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_learning_title">Ucz się wpisywanych słów</string>
+    <string name="local_learning_desc">Lokalne podpowiedzi słów, adresów e-mail i domen. Bez haseł i wrażliwych pól.</string>
+    <string name="local_learning_clear">Wyczyść wyuczone podpowiedzi</string>
+    <string name="local_learning_clear_confirm">Usunąć wszystkie lokalnie wyuczone podpowiedzi?</string>
+</resources>

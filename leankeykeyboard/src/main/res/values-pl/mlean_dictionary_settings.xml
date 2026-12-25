@@ -1,0 +1,5 @@
+<resources>
+    <string name="dictionary_settings_title">Słownik</string>
+    <string name="dictionary_settings_desc">Zarządzaj lokalnie wyuczonymi podpowiedziami i zaszyfrowaną kopią słownika.</string>
+    <string name="dictionary_settings_backup">Dysk Google: kopia, synchronizacja i odtwarzanie</string>
+</resources>

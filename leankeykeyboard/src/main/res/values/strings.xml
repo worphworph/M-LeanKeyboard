@@ -66,4 +66,8 @@
     <string name="enable_cyclic_navigation_desc">Сyclic navigation through keyboard</string>
     <string name="clipboard_paste_failed">Could not paste into this field. No automatic retry.</string>
     <string name="clipboard_manual_paste">Use the clipboard key to paste into this field.</string>
+    <string name="local_learning_title">Learn typed words</string>
+    <string name="local_learning_desc">Optional offline dictionary of ordinary words you type. Passwords and sensitive fields excluded.</string>
+    <string name="local_learning_clear">Clear learned words</string>
+    <string name="local_learning_clear_confirm">Delete all locally learned words?</string>
 </resources>

@@ -93,6 +93,14 @@ public final class LeanKeyPreferences {
         return mPrefs.getString(KEYBOARD_THEME, THEME_DARK3);
     }
 
+    public boolean getLocalLearningEnabled() {
+        return mPrefs.getBoolean("localLearningEnabled", false);
+    }
+
+    public void setLocalLearningEnabled(boolean enabled) {
+        mPrefs.edit().putBoolean("localLearningEnabled", enabled).apply();
+    }
+
     public void setSuggestionsEnabled(boolean enabled) {
         mPrefs.edit()
                 .putBoolean(SUGGESTIONS_ENABLED, enabled)
