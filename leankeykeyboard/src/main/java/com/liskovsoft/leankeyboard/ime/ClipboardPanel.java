@@ -14,16 +14,16 @@ import java.util.List;
 
 /** Modal local history overlay. DPAD events are routed by the keyboard controller. */
 final class ClipboardPanel extends LinearLayout {
-    private final int visibleRows;
+    private final ClipboardGridNavigation navigation;
+    private final int panelHeight;
     private final ClipboardHistory history;
     private final LeanbackImeService service;
     private final Runnable close;
     private final long editorGeneration;
-    private int selected;
-    private int action;
+    private int confirmAction;
     private boolean confirmClear;
 
-    ClipboardPanel(LeanbackImeService service, ClipboardHistory history, Runnable close, int panelHeight) {
+    ClipboardPanel(LeanbackImeService service, ClipboardHistory history, Runnable close, int panelHeight, int panelWidth) {
         super(service);
         this.service = service;
         this.history = history;
@@ -32,10 +32,11 @@ final class ClipboardPanel extends LinearLayout {
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER);
         setPadding(dp(8), dp(2), dp(8), dp(2));
-        // Five rows on a normal TV keyboard; fewer on exceptionally small layouts
-        // so text does not need to shrink. The controller still scrolls all entries.
-        visibleRows = ClipboardPanelLayout.visibleRows(panelHeight,
-                dp(22) + dp(24) + getPaddingTop() + getPaddingBottom(), dp(36) + 2 * dp(1));
+        this.panelHeight = panelHeight;
+        int chrome = dp(22) + dp(24) + getPaddingTop() + getPaddingBottom();
+        navigation = new ClipboardGridNavigation(
+                ClipboardPanelLayout.gridColumns(panelWidth - getPaddingLeft() - getPaddingRight(), dp(144)),
+                ClipboardPanelLayout.gridRows(panelHeight, chrome, dp(64)));
         setBackgroundColor(ContextCompat.getColor(service, R.color.keyboard_background));
         setClickable(true);
         render();
@@ -77,8 +78,12 @@ final class ClipboardPanel extends LinearLayout {
     private void render() {
         removeAllViews();
         List<ClipboardHistory.Entry> entries = orderedEntries();
-        selected = Math.max(0, Math.min(selected, entries.size() - 1));
-        TextView title = text(getResources().getString(R.string.clipboard_title) + "  •  " + entries.size(), 15, false);
+        navigation.sync(entries.size());
+        int selected = navigation.selected();
+        int first = navigation.pageStart();
+        int end = Math.min(entries.size(), first + navigation.pageSize());
+        String range = entries.isEmpty() ? "" : "  •  " + (first + 1) + "–" + end + "/" + entries.size();
+        TextView title = text(getResources().getString(R.string.clipboard_title) + range, 15, false);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
         title.setBackgroundColor(Color.TRANSPARENT);
@@ -86,7 +91,7 @@ final class ClipboardPanel extends LinearLayout {
         addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, dp(22)));
         if (confirmClear) {
             row(getResources().getString(R.string.clipboard_confirm_clear), false);
-            row(getResources().getString(action == 0 ? R.string.clipboard_cancel : R.string.clipboard_clear_all), true);
+            row(getResources().getString(confirmAction == 0 ? R.string.clipboard_cancel : R.string.clipboard_clear_all), true);
             row("←   →     OK", false);
             return;
         }
@@ -95,22 +100,36 @@ final class ClipboardPanel extends LinearLayout {
             empty.setGravity(Gravity.CENTER);
             empty.setBackgroundColor(Color.TRANSPARENT);
             addView(empty, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
-            action = 7;
         } else {
-            int start = Math.max(0, Math.min(selected - visibleRows / 2, entries.size() - visibleRows));
-            for (int i = 0; i < visibleRows; i++) {
-                int index = start + i;
-                LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
-                params.setMargins(dp(3), dp(1), dp(3), dp(1));
-                if (index < entries.size()) {
-                    ClipboardHistory.Entry entry = entries.get(index);
-                    String preview = entry.text.replace('\r', ' ').replace('\n', ' ');
-                    TextView item = text((entry.pinned ? "★  " : "") + (index + 1) + ".  " + preview, 14, index == selected);
-                    item.setIncludeFontPadding(false);
-                    item.setPadding(dp(10), 0, dp(10), 0);
-                    addView(item, params);
-                } else {
-                    addView(new android.view.View(getContext()), params);
+            int tileHeight = (panelHeight - dp(22) - dp(24) - getPaddingTop() - getPaddingBottom()) /
+                    navigation.rows - dp(4);
+            for (int r = 0; r < navigation.rows; r++) {
+                LinearLayout line = new LinearLayout(getContext());
+                line.setOrientation(HORIZONTAL);
+                addView(line, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+                for (int col = 0; col < navigation.columns; col++) {
+                    int index = first + r * navigation.columns + col;
+                    LayoutParams params = new LayoutParams(0, LayoutParams.MATCH_PARENT, 1);
+                    params.setMargins(dp(3), dp(2), dp(3), dp(2));
+                    if (index < entries.size()) {
+                        ClipboardHistory.Entry entry = entries.get(index);
+                        String preview = entry.text.replace('\r', ' ').replace('\n', ' ');
+                        TextView item = text((entry.pinned ? "★  " : "") + (index + 1) + ".  " + preview,
+                                14, index == selected && !navigation.inActions());
+                        if (index == selected && navigation.inActions()) {
+                            ((android.graphics.drawable.GradientDrawable) item.getBackground()).setStroke(dp(1), 0xff8295a2);
+                        }
+                        item.setSingleLine(false);
+                        item.setGravity(Gravity.TOP | Gravity.LEFT);
+                        item.setIncludeFontPadding(false);
+                        item.setPadding(dp(7), dp(4), dp(7), dp(4));
+                        int lineHeight = Math.max(1, item.getPaint().getFontMetricsInt(null));
+                        item.setMaxLines(Math.max(1, Math.min(4, (tileHeight - dp(8)) / lineHeight)));
+                        item.setEllipsize(TextUtils.TruncateAt.END);
+                        line.addView(item, params);
+                    } else {
+                        line.addView(new android.view.View(getContext()), params);
+                    }
                 }
             }
         }
@@ -118,7 +137,13 @@ final class ClipboardPanel extends LinearLayout {
                 !entries.isEmpty() && entries.get(selected).pinned ? R.string.clipboard_unpin : R.string.clipboard_pin,
                 R.string.clipboard_delete, R.string.clipboard_clear_unpinned,
                 R.string.clipboard_clear_all, R.string.clipboard_copy, R.string.clipboard_edit, R.string.clipboard_close};
-        TextView footer = text("‹   " + getResources().getString(labels[action]) + "   ›     OK", 15, true);
+        boolean actionsFocused = navigation.inActions();
+        String footerLabel = actionsFocused
+                ? "‹   " + getResources().getString(labels[navigation.action()]) + "   ›     OK    ↑"
+                : "OK  •  " + getResources().getString(R.string.clipboard_paste) + "       ↓  •  ⋯";
+        if (actionsFocused && end < entries.size()) footerLabel += "    ↓ " + (end + 1) + "–" +
+                Math.min(entries.size(), end + navigation.pageSize());
+        TextView footer = text(footerLabel, 15, actionsFocused);
         footer.setGravity(Gravity.CENTER);
         footer.setIncludeFontPadding(false);
         addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, dp(24)));
@@ -133,36 +158,38 @@ final class ClipboardPanel extends LinearLayout {
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
             if (confirmClear) {
                 confirmClear = false;
-                action = 4;
+                navigation.focusAction(4);
                 render();
             } else close.run();
             return true;
         }
         boolean enter = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
-        if (enter) android.util.Log.i("ClipboardPanel", "clipboard history confirmed action=" + action);
+        if (enter) android.util.Log.i("ClipboardPanel", "clipboard history confirmed action=" + navigation.action());
         if (confirmClear) {
-            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) action = 1 - action;
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) confirmAction = 1 - confirmAction;
             else if (enter) {
-                if (action == 1) history.clear(true);
+                if (confirmAction == 1) history.clear(true);
                 confirmClear = false;
-                action = 0;
+                navigation.focusAction(4);
             }
             render();
             return true;
         }
         List<ClipboardHistory.Entry> entries = orderedEntries();
+        navigation.sync(entries.size());
+        int action = navigation.action();
         switch (code) {
-            case KeyEvent.KEYCODE_DPAD_UP: selected--; action = 0; break;
-            case KeyEvent.KEYCODE_DPAD_DOWN: selected++; action = 0; break;
-            case KeyEvent.KEYCODE_DPAD_LEFT: action = (action + 7) % 8; break;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: action = (action + 1) % 8; break;
+            case KeyEvent.KEYCODE_DPAD_UP: navigation.vertical(-1, entries.size()); break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: navigation.vertical(1, entries.size()); break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: navigation.horizontal(-1, entries.size()); break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: navigation.horizontal(1, entries.size()); break;
             default:
                 if (!enter) return true;
                 if (action == 7 || entries.isEmpty()) {
                     close.run();
                     return true;
                 }
-                ClipboardHistory.Entry entry = entries.get(Math.max(0, Math.min(selected, entries.size() - 1)));
+                ClipboardHistory.Entry entry = entries.get(navigation.selected());
                 if (action == 0) {
                     // Commit against the active editor before disposing the overlay.
                     if (service.isClipboardHistoryAllowed()) {
@@ -175,10 +202,16 @@ final class ClipboardPanel extends LinearLayout {
                         } else android.widget.Toast.makeText(service, R.string.clipboard_paste_failed, android.widget.Toast.LENGTH_LONG).show();
                     }
                     return true;
-                } else if (action == 1) history.togglePin(entry.text);
+                } else if (action == 1) {
+                    history.togglePin(entry.text);
+                    List<ClipboardHistory.Entry> ordered = orderedEntries();
+                    for (int n = 0; n < ordered.size(); n++) {
+                        if (entry.text.equals(ordered.get(n).text)) { navigation.select(n, ordered.size()); break; }
+                    }
+                }
                 else if (action == 2) history.remove(entry.text);
-                else if (action == 3) { history.clear(false); action = 0; }
-                else if (action == 4) { confirmClear = true; action = 0; }
+                else if (action == 3) { history.clear(false); navigation.focusGrid(history.snapshot().size()); }
+                else if (action == 4) { confirmClear = true; confirmAction = 0; }
                 else if (action == 5) { service.copyHistoryText(entry.text); close.run();return true; }
                 else if (action == 6) {
                     android.content.Intent i=new android.content.Intent(service,ClipboardEditActivity.class).putExtra("entry",entry.text);

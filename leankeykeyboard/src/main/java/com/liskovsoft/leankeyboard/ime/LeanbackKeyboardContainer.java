@@ -1441,7 +1441,7 @@ public class LeanbackKeyboardContainer {
         }
         dismissMiniKeyboard();
         mClipboardPanel = new ClipboardPanel(mContext, mContext.clipboardHistory(), this::closeClipboardPanel,
-                panelHeight);
+                panelHeight, mRootView.getWidth());
         RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, panelHeight);
         params.addRule(RelativeLayout.ALIGN_PARENT_TOP);

@@ -8,8 +8,12 @@ final class ClipboardPanelLayout {
         return Math.max(0, measuredRootHeight - Math.max(0, paddingTop) - Math.max(0, paddingBottom));
     }
 
-    static int visibleRows(int height, int fixedChrome, int minimumRowHeight) {
-        if (minimumRowHeight <= 0) return 1;
-        return Math.max(1, Math.min(5, Math.max(0, height - fixedChrome) / minimumRowHeight));
+    static int gridColumns(int width, int minTileWidth) {
+        return Math.max(1, Math.min(5, width / Math.max(1, minTileWidth)));
+    }
+
+    static int gridRows(int height, int fixedChrome, int minimumTileHeight) {
+        return Math.max(1, Math.min(2, Math.max(0, height - fixedChrome) /
+                Math.max(1, minimumTileHeight)));
     }
 }
