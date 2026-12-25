@@ -17,7 +17,7 @@ import java.util.List;
 final class ClipboardPanel extends LinearLayout {
     private final ClipboardGridNavigation navigation;
     private final KeyboardThemePalette palette;
-    private final int focusedFill, focusedFooterFill;
+    private static final float TILE_TEXT_SIZE_SP=13f, ACTION_TEXT_SIZE_SP=15f;
     private final int panelHeight;
     private final ClipboardHistory history;
     private final LeanbackImeService service;
@@ -42,8 +42,6 @@ final class ClipboardPanel extends LinearLayout {
                 ClipboardPanelLayout.gridRows(panelHeight, chrome, dp(64)));
         // Theme is resolved once per opening, from the same palette as the active keyboard.
         palette = ThemeManager.currentPalette(service);
-        focusedFill = palette.focusedBackground();
-        focusedFooterFill = palette.focusedFooterBackground();
         setBackgroundColor(palette.keyboardBackground);
         setClickable(true);
         render();
@@ -53,33 +51,47 @@ final class ClipboardPanel extends LinearLayout {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private TextView text(CharSequence label, float size, boolean focused) {
-        TextView view = new TextView(getContext());
+    private TextView text(CharSequence label,float size,boolean focused) {
+        return text(label,size,focused,false,0);
+    }
+
+    private TextView text(CharSequence label,float size,boolean focused,boolean header,int action) {
+        TextView view=new TextView(getContext());
         view.setText(label);
         view.setTextSize(size);
+        view.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
         view.setTextColor(palette.keyText);
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);
-        view.setPadding(dp(10), 0, dp(10), 0);
-        applySurface(view, focused, false);
+        applySurface(view,focused,header,action);
+        // Native nine-patch background has its own padding; keep clipboard geometry explicit.
+        view.setPadding(dp(10),0,dp(10),0);
         return view;
     }
 
-    private void applySurface(TextView view, boolean focused, boolean footer) {
-        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
-        background.setColor(footer ? (focused ? focusedFooterFill : palette.footerBackground())
-                : (focused ? focusedFill : palette.cardBackground()));
-        background.setCornerRadius(dp(5));
-        background.setStroke(dp(1), focused ? palette.focusedStroke()
-                : (footer ? palette.footerStroke() : palette.cardStroke()));
-        view.setBackground(background);
+    private void applySurface(TextView view,boolean focused,boolean header,int action) {
+        android.graphics.drawable.GradientDrawable base=new android.graphics.drawable.GradientDrawable();
+        base.setColor(header?palette.headerBackground():palette.cardBackground());
+        base.setCornerRadius(dp(5));
+        base.setStroke(dp(1),focused?(header?palette.headerFocusedStroke(action):palette.focusedStroke())
+                :(header?palette.headerStroke():palette.cardStroke()));
+        if(focused){
+            // The exact same nine-patch selector used by the native keyboard. No blended grey fill.
+            android.graphics.drawable.Drawable selector=androidx.core.content.ContextCompat.getDrawable(getContext(),R.drawable.key_selector);
+            if(selector!=null){
+                view.setBackground(new android.graphics.drawable.LayerDrawable(
+                        new android.graphics.drawable.Drawable[]{base,selector.mutate()}));
+                return;
+            }
+        }
+        view.setBackground(base);
     }
 
-    private void row(CharSequence value, boolean focused) {
-        LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
-        params.setMargins(0, dp(2), 0, dp(2));
-        addView(text(value, 15, focused), params);
+    private void row(CharSequence value,boolean focused) {
+        LayoutParams params=new LayoutParams(LayoutParams.MATCH_PARENT,0,1);
+        params.setMargins(0,dp(2),0,dp(2));
+        addView(text(value,ACTION_TEXT_SIZE_SP,focused),params);
     }
 
     private List<ClipboardHistory.Entry> orderedEntries() {
@@ -102,8 +114,35 @@ final class ClipboardPanel extends LinearLayout {
             row("←   →     OK", false);
             return;
         }
+        // The action strip is the first child; no extra row or change to modal height.
+        int[] labels={R.string.clipboard_paste,
+                !entries.isEmpty()&&entries.get(selected).pinned?R.string.clipboard_unpin:R.string.clipboard_pin,
+                R.string.clipboard_delete,R.string.clipboard_clear_unpinned,
+                R.string.clipboard_clear_all,R.string.clipboard_copy,R.string.clipboard_edit,R.string.clipboard_close};
+        boolean actionsFocused=navigation.inActions();
+        int action=actionsFocused?navigation.action():0;
+        String headerLabel=actionsFocused
+                ?"‹   "+getResources().getString(labels[action])+"   ›     OK    ↓"
+                :"OK  •  "+getResources().getString(R.string.clipboard_paste)+"       ↑  •  ⋯";
+        if(actionsFocused&&first>0)headerLabel+="    ↑ "+Math.max(1,first-navigation.pageSize()+1)+"–"+first;
+        else if(!actionsFocused&&end<entries.size())headerLabel+="    ↓ "+(end+1)+"–"+
+                Math.min(entries.size(),end+navigation.pageSize());
+        String headerPrefix=getResources().getString(R.string.clipboard_title)+range+"     ·     ";
+        android.text.SpannableString headerText=new android.text.SpannableString(headerPrefix+headerLabel);
+        if(action==0||action==5||action==6){
+            String actionLabel=getResources().getString(labels[action]);
+            int labelStart=headerLabel.indexOf(actionLabel);
+            if(labelStart>=0)headerText.setSpan(
+                    new android.text.style.ForegroundColorSpan(palette.headerActionText(action,actionsFocused)),
+                    headerPrefix.length()+labelStart,headerPrefix.length()+labelStart+actionLabel.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        TextView header=text(headerText,ACTION_TEXT_SIZE_SP,actionsFocused,true,action);
+        header.setGravity(Gravity.CENTER);header.setIncludeFontPadding(false);
+        addView(header,new LayoutParams(LayoutParams.MATCH_PARENT,dp(24)));
+
         if (entries.isEmpty()) {
-            TextView empty = text(getResources().getString(R.string.clipboard_empty), 15, false);
+            TextView empty = text(getResources().getString(R.string.clipboard_empty), ACTION_TEXT_SIZE_SP, false);
             empty.setGravity(Gravity.CENTER);
             empty.setBackgroundColor(Color.TRANSPARENT);
             addView(empty, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
@@ -122,10 +161,9 @@ final class ClipboardPanel extends LinearLayout {
                         ClipboardHistory.Entry entry = entries.get(index);
                         String preview = entry.text.replace('\r', ' ').replace('\n', ' ');
                         TextView item = text((entry.pinned ? "★  " : "") + (index + 1) + ".  " + preview,
-                                14, index == selected && !navigation.inActions());
-                        if (index == selected && navigation.inActions()) {
-                            ((android.graphics.drawable.GradientDrawable) item.getBackground()).setStroke(dp(1), palette.linkedSelectionStroke());
-                        }
+                                TILE_TEXT_SIZE_SP, navigation.tileFocused(index));
+                        // Only the active region is highlighted. The selected index is retained
+                        // invisibly while the action header has focus, so DOWN returns to it.
                         item.setSingleLine(false);
                         item.setGravity(Gravity.TOP | Gravity.LEFT);
                         item.setIncludeFontPadding(false);
@@ -140,34 +178,7 @@ final class ClipboardPanel extends LinearLayout {
                 }
             }
         }
-        int[] labels = {R.string.clipboard_paste,
-                !entries.isEmpty() && entries.get(selected).pinned ? R.string.clipboard_unpin : R.string.clipboard_pin,
-                R.string.clipboard_delete, R.string.clipboard_clear_unpinned,
-                R.string.clipboard_clear_all, R.string.clipboard_copy, R.string.clipboard_edit, R.string.clipboard_close};
-        boolean actionsFocused = navigation.inActions();
-        String footerLabel = actionsFocused
-                ? "‹   " + getResources().getString(labels[navigation.action()]) + "   ›     OK    ↑"
-                : "OK  •  " + getResources().getString(R.string.clipboard_paste) + "       ↓  •  ⋯";
-        if (actionsFocused && end < entries.size()) footerLabel += "    ↓ " + (end + 1) + "–" +
-                Math.min(entries.size(), end + navigation.pageSize());
-        String footerPrefix = getResources().getString(R.string.clipboard_title) + range + "     ·     ";
-        android.text.SpannableString footerText = new android.text.SpannableString(footerPrefix + footerLabel);
-        int action = actionsFocused ? navigation.action() : 0;
-        // Paste/Copy use the keyboard's Enter accent; Edit uses its input-preview accent.
-        // Keep destructive/management actions neutral and all other footer text unchanged.
-        if (action == 0 || action == 5 || action == 6) {
-            String actionLabel = getResources().getString(labels[action]);
-            int labelStart = footerLabel.indexOf(actionLabel);
-            if (labelStart >= 0) footerText.setSpan(
-                    new android.text.style.ForegroundColorSpan(palette.footerActionText(action == 6, actionsFocused)),
-                    footerPrefix.length() + labelStart, footerPrefix.length() + labelStart + actionLabel.length(),
-                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        TextView footer = text(footerText, 15, actionsFocused);
-        applySurface(footer, actionsFocused, true);
-        footer.setGravity(Gravity.CENTER);
-        footer.setIncludeFontPadding(false);
-        addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, dp(24)));
+
     }
 
     boolean onRemoteKeyUp(int code) {

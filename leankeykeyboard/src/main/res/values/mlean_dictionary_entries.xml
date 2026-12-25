@@ -19,4 +19,9 @@
     <string name="dictionary_filter_domains">Domains</string>
     <string name="dictionary_filter_search">Search</string>
     <string name="dictionary_filter_multiline">Long text</string>
+    <string name="dictionary_clear_category">Clear category</string>
+    <string name="dictionary_clear_category_confirm">Clear all %2$d entries in %1$s, including entries hidden by the current search? Words in other categories will be kept there. Existing encrypted backups are unchanged and may restore old entries.</string>
+    <string name="dictionary_category_empty">This category is empty.</string>
+    <string name="dictionary_category_changed">The category changed. Review the new count and confirm again.</string>
+    <string name="dictionary_category_cleared">Category cleared.</string>
 </resources>

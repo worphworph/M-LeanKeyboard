@@ -22,7 +22,7 @@ public final class DictionaryEntriesActivity extends Activity {
     private EditText query;
     private ListView list;
     private TextView status;
-    private Button search;
+    private Button search,clearCategory;
     private ArrayAdapter<String> listAdapter;
     private List<String> displayedLabels=new ArrayList<>();
     private Button[] tabs;
@@ -50,6 +50,12 @@ public final class DictionaryEntriesActivity extends Activity {
         search=new Button(this);search.setId(android.view.View.generateViewId());search.setText(R.string.dictionary_entries_search_button);
         search.setOnClickListener(v->search(true));
         bar.addView(search,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+        clearCategory=new Button(this);clearCategory.setId(android.view.View.generateViewId());
+        clearCategory.setText(R.string.dictionary_clear_category);clearCategory.setAllCaps(false);
+        clearCategory.setVisibility(android.view.View.GONE);
+        clearCategory.setOnClickListener(v->confirmCategoryClear(category));
+        clearCategory.setNextFocusLeftId(search.getId());
+        bar.addView(clearCategory,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(bar);
         // A native, borderless TV tab strip: focus immediately selects the category.
         // Each tab keeps normal button accessibility and a persistent themed underline.
@@ -128,6 +134,10 @@ public final class DictionaryEntriesActivity extends Activity {
         int current=tabs[selected].getId();
         search.setNextFocusDownId(current);query.setNextFocusDownId(current);
         list.setNextFocusUpId(current);
+        boolean clearable=category.isClearable();
+        clearCategory.setVisibility(clearable?android.view.View.VISIBLE:android.view.View.GONE);
+        search.setNextFocusRightId(clearable?clearCategory.getId():search.getId());
+        clearCategory.setNextFocusDownId(current);
     }
     private void search(boolean focusResults){
         visible=LocalWordStore.get(this).search(query.getText().toString(),category);
@@ -146,6 +156,36 @@ public final class DictionaryEntriesActivity extends Activity {
             if(ime!=null)ime.hideSoftInputFromWindow(query.getWindowToken(),0);
             if(!visible.isEmpty()){list.requestFocus();list.setSelection(0);}else search.requestFocus();
         }
+    }
+    private void confirmCategoryClear(DictionaryEntryCategory target){
+        // Only explicit button activation opens this dialog. It never clears on focus or tab movement.
+        if(target==null||target!=category||!target.isClearable())return;
+        LocalWordStore store=LocalWordStore.get(this);
+        LocalWordStore.CategoryClearPreview preview=store.prepareCategoryClear(target);
+        if(preview==null||preview.count==0){
+            Toast.makeText(this,R.string.dictionary_category_empty,Toast.LENGTH_SHORT).show();
+            return;
+        }
+        AlertDialog dialog=new AlertDialog.Builder(this)
+                .setTitle(R.string.dictionary_clear_category)
+                .setMessage(getString(R.string.dictionary_clear_category_confirm,tabs[target.ordinal()].getText(),preview.count))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(R.string.dictionary_clear_category,(d,w)->{
+                    if(category!=target){search(false);return;}
+                    LocalWordStore.CategoryClearResult result=store.clearCategory(preview);
+                    search(false);
+                    if(result==LocalWordStore.CategoryClearResult.STALE){
+                        Toast.makeText(this,R.string.dictionary_category_changed,Toast.LENGTH_SHORT).show();
+                        clearCategory.post(()->confirmCategoryClear(target)); // new count and explicit consent after dialog closes
+                    }else if(result==LocalWordStore.CategoryClearResult.FAILED){
+                        Toast.makeText(this,R.string.dictionary_entries_changed,Toast.LENGTH_SHORT).show();
+                    }else if(result==LocalWordStore.CategoryClearResult.CLEARED){
+                        Toast.makeText(this,R.string.dictionary_category_cleared,Toast.LENGTH_SHORT).show();
+                    }
+                }).create();
+        // Repeated OK while the dialog opens cannot accidentally confirm deletion by default.
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus());
+        dialog.show();
     }
     private void confirm(LocalWordStore.StoredEntry entry){
         int selected=list.getSelectedItemPosition();

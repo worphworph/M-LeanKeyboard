@@ -14,6 +14,7 @@ final class ClipboardGridNavigation {
     int selected() { return selected; }
     int action() { return actions ? action : 0; }
     boolean inActions() { return actions; }
+    boolean tileFocused(int index){return !actions&&index==selected;}
     int pageStart() { return selected / pageSize() * pageSize(); }
 
     void sync(int count) {
@@ -40,24 +41,27 @@ final class ClipboardGridNavigation {
         sync(count);
         if (count == 0) return;
         if (actions) {
-            if (step < 0) focusGrid(count);
+            if (step > 0) focusGrid(count); // header sits immediately above the selected card
             else {
-                int nextPage = pageStart() + pageSize();
-                if (nextPage < count) {
-                    select(nextPage + selected % columns, count);
+                int previousPage=pageStart()-pageSize();
+                if(previousPage>=0){
+                    select(previousPage+(rows-1)*columns+selected%columns,count);
                     focusGrid(count);
                 }
             }
             return;
         }
-        int start = pageStart();
-        int row = (selected - start) / columns;
-        if (step > 0) {
-            int nextRow = start + (row + 1) * columns;
-            if (row == rows - 1 || nextRow >= count) focusAction(0);
-            else select(Math.min(selected + columns, count - 1), count);
-        } else if (selected >= columns) {
-            select(selected - columns, count);
+        int start=pageStart();
+        int row=(selected-start)/columns;
+        if(step<0){
+            if(row==0)focusAction(0);
+            else select(selected-columns,count);
+        }else{
+            int nextRow=start+(row+1)*columns;
+            if(row==rows-1){
+                int nextPage=start+pageSize();
+                if(nextPage<count)select(nextPage+selected%columns,count);
+            }else if(nextRow<count)select(Math.min(selected+columns,count-1),count);
         }
     }
 }

@@ -19,4 +19,9 @@
     <string name="dictionary_filter_domains">Domeny</string>
     <string name="dictionary_filter_search">Wyszukiwanie</string>
     <string name="dictionary_filter_multiline">Dłuższy tekst</string>
+    <string name="dictionary_clear_category">Wyczyść kategorię</string>
+    <string name="dictionary_clear_category_confirm">Usunąć wszystkie wpisy z kategorii %1$s (%2$d), również te niewidoczne w wynikach bieżącego wyszukiwania? Słowa zapisane w innych kategoriach pozostaną tam. Istniejące zaszyfrowane kopie nie zmienią się i mogą przywrócić starsze wpisy.</string>
+    <string name="dictionary_category_empty">Ta kategoria jest pusta.</string>
+    <string name="dictionary_category_changed">Kategoria zmieniła się. Sprawdź nową liczbę wpisów i potwierdź ponownie.</string>
+    <string name="dictionary_category_cleared">Kategoria wyczyszczona.</string>
 </resources>

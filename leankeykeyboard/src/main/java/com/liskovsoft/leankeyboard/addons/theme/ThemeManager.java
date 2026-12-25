@@ -44,6 +44,8 @@ public class ThemeManager {
                 color(context, "enter_key_font_color", suffix, R.color.enter_key_font_color),
                 color(context, "key_text_default", suffix, R.color.key_text_default),
                 color(context, "candidate_font_color", suffix, R.color.candidate_font_color),
+                // copy_text keeps the original XML Enter color, not the theme-specific Enter override.
+                ContextCompat.getColor(context, R.color.enter_key_font_color),
                 ContextCompat.getColor(context, R.color.ime_selector_color),
                 ContextCompat.getColor(context, R.color.ime_selector_focus_color));
     }

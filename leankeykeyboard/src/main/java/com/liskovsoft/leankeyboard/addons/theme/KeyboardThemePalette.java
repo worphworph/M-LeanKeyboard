@@ -7,67 +7,50 @@ public final class KeyboardThemePalette {
     public final int enterText;
     public final int keyText;
     public final int candidateText;
+    public final int copyText;
     public final int selector;
     public final int selectorFocus;
 
     public KeyboardThemePalette(int keyboardBackground, int candidateBackground, int enterText,
-                                int keyText, int candidateText, int selector, int selectorFocus) {
+                                int keyText, int candidateText, int copyText, int selector, int selectorFocus) {
         this.keyboardBackground = keyboardBackground;
         this.candidateBackground = candidateBackground;
         this.enterText = enterText;
         this.keyText = keyText;
         this.candidateText = candidateText;
+        this.copyText = copyText;
         this.selector = selector;
         this.selectorFocus = selectorFocus;
     }
 
-    /** Elevated clipboard surfaces are derived from the actual keyboard and text colors.
-     * Dark themes lighten; light themes darken. No independent colors or changes to the keyboard. */
-    public int cardBackground() { return elevatedSurface(20); } // ~8%: subtle elevation
-    public int footerBackground() { return elevatedSurface(30); } // ~12%: slightly raised footer
-    public int cardStroke() { return composite(selector, cardBackground()); }
-    public int footerStroke() { return composite(selector, footerBackground()); }
+    /** Use exactly the existing keyboard and candidate surfaces, never a separate lightened palette. */
+    public int cardBackground() { return keyboardBackground; }
+    public int headerBackground() { return candidateBackground; }
+    public int cardStroke() { return selector; }
+    public int headerStroke() { return selector; }
+    // Exact existing key-label color gives a clear outline around the native selector.
     public int focusedStroke() { return keyText; }
-    public int linkedSelectionStroke() { return enterText; }
-    public int focusedBackground() { return focusedSurface(cardBackground()); }
-    public int focusedFooterBackground() { return focusedSurface(footerBackground()); }
 
-    private int elevatedSurface(int alpha) {
-        int rgb = keyText & 0xffffff;
-        int fill = composite((alpha << 24) | rgb, keyboardBackground);
-        // Keep small text legible even if a future theme has only modest baseline contrast.
-        while (alpha > 0 && contrast(keyText, fill) < 4.5) {
-            alpha = Math.max(0, alpha - 4);
-            fill = composite((alpha << 24) | rgb, keyboardBackground);
-        }
-        return fill;
-    }
+    /** Center of the native key selector is represented by its existing theme selector color.
+     * Only used for contrast validation; the view uses the actual native drawable. */
+    public int focusedBackground() { return composite(selector,cardBackground()); }
+    public int focusedHeaderBackground() { return composite(selector,headerBackground()); }
 
-    /** A semantic action label uses the existing input-preview or Enter accent.
-     * Blend toward the existing key text only as necessary for legibility. */
-    public int footerActionText(boolean editorAction, boolean focused) {
-        int background = focused ? focusedFooterBackground() : footerBackground();
-        int accent = editorAction ? candidateText : enterText;
-        int rgb = keyText & 0xffffff;
-        for (int alpha = 0; alpha <= 255; alpha = Math.min(255, alpha + 12)) {
-            int color = composite((alpha << 24) | rgb, accent);
-            if (contrast(color, background) >= 4.5 || alpha == 255) return color;
-        }
+    public int headerActionAccent(int action){
+        if(action==0)return enterText; // keyboard Enter/paste
+        if(action==5)return copyText; // keyboard Copy button's actual original color
+        if(action==6)return candidateText; // native preview/editor
         return keyText;
     }
-
-    private int focusedSurface(int surface) {
-        int alpha = (selectorFocus >>> 24) & 255;
-        int rgb = selectorFocus & 0xffffff;
-        int fill = composite(selectorFocus, surface);
-        // Retain the configured focus selector; reduce alpha only to protect text contrast.
-        while (alpha > 0 && contrast(keyText, fill) < 4.5) {
-            alpha = Math.max(0, alpha - 8);
-            fill = composite((alpha << 24) | rgb, surface);
-        }
-        // An already light elevated surface may leave no safe room for additional light.
-        // In that case use a slightly darker/lighter keyboard-derived shade and retain the focus outline.
-        return fill == surface ? composite(0x40000000 | (keyboardBackground & 0xffffff), surface) : fill;
+    public int headerActionText(int action,boolean focused){
+        int background=focused?focusedHeaderBackground():headerBackground();
+        int accent=headerActionAccent(action);
+        // Keep the exact native accent in the focus outline, but not unreadable small text.
+        return contrast(accent,background)>=4.5?accent:keyText;
+    }
+    public int headerFocusedStroke(int action){
+        int accent=headerActionAccent(action);
+        return contrast(accent,focusedHeaderBackground())>=3.0?accent:focusedStroke();
     }
 
     private static int composite(int over, int under) {

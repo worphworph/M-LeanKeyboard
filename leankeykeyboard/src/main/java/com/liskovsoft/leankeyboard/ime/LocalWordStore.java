@@ -106,6 +106,43 @@ public final class LocalWordStore {
             return dictionary.removeExact(exact);
         }
     }
+    public enum CategoryClearResult { CLEARED,EMPTY,STALE,FAILED }
+    /** Only a category and count leave the store; identities stay private until confirmation. */
+    public static final class CategoryClearPreview {
+        public final DictionaryEntryCategory category;
+        public final int count;
+        private final DictionaryCategoryClearPlan plan;
+        private CategoryClearPreview(DictionaryCategoryClearPlan plan){
+            this.plan=plan;this.category=plan.category;this.count=plan.changes.size();
+        }
+    }
+    public synchronized CategoryClearPreview prepareCategoryClear(DictionaryEntryCategory category){
+        DictionaryCategoryClearPlan plan=DictionaryCategoryClearPlan.create(category,dictionary.snapshot());
+        return plan==null?null:new CategoryClearPreview(plan);
+    }
+    /** The confirmed category snapshot must still match. Commit one private preference transaction;
+     * only after success replace the exact in-memory records. No network or backup deletion. */
+    public synchronized CategoryClearResult clearCategory(CategoryClearPreview preview){
+        if(preview==null||!preview.category.isClearable())return CategoryClearResult.FAILED;
+        synchronized(dictionary){
+            DictionaryCategoryClearPlan plan=preview.plan;
+            if(!plan.stillMatches(dictionary.snapshot()))return CategoryClearResult.STALE;
+            if(plan.changes.isEmpty())return CategoryClearResult.EMPTY;
+            SharedPreferences.Editor write=prefs.edit();
+            for(DictionaryCategoryClearPlan.Change change:plan.changes){
+                String key=LocalWordLearning.key(change.before);
+                if(change.after==null)write.remove(key).remove(DictionarySnapshotCodec.metadataKey(key));
+                else writeEntry(write,change.after);
+            }
+            if(!write.commit())return CategoryClearResult.FAILED;
+            // This dictionary lock has covered the exact identity check and the disk transaction.
+            for(DictionaryCategoryClearPlan.Change change:plan.changes){
+                dictionary.removeExact(change.before);
+                if(change.after!=null)dictionary.load(change.after);
+            }
+            return CategoryClearResult.CLEARED;
+        }
+    }
     public synchronized boolean clear() {
         if(!prefs.edit().clear().commit())return false;
         dictionary.clear();

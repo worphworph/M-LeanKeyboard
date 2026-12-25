@@ -2,35 +2,36 @@ package com.liskovsoft.leankeyboard.addons.theme;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public final class KeyboardThemePaletteTest {
-    @Test public void allFiveThemeSurfacesHaveContrast() {
+    @Test public void allFiveThemesUseExactNativeRolesAndReadableFocus() {
         int[][] rows={{0xff384248,0xff263238,0xff30c6b4,0xffeeeeee},
             {0xff1b1c1e,0xff1b1c1e,0xff3367d6,0xffeeeeee},
             {0xff1b1c1e,0xff1b1c1e,0xff7dc7c0,0xffeeeeee},
             {0xff202124,0xff1b1c1e,0xff51aaff,0xffeeeeee},
             {0xffbfbfbf,0xffbfbfbf,0xff7dc7c0,0xff171616}};
         for(int[] r:rows) {
-            KeyboardThemePalette p=new KeyboardThemePalette(r[0],r[1],r[2],r[3],r[2],0x26eeeeee,0x66eeeeee);
-            assertEquals(r[0],p.keyboardBackground);
-            assertEquals(r[3],p.keyText);
-            assertEquals(r[2],p.linkedSelectionStroke());
+            KeyboardThemePalette p=new KeyboardThemePalette(r[0],r[1],r[2],r[3],r[2],0xff30c6b4,0x26eeeeee,0x66eeeeee);
+            assertEquals(r[0],p.keyboardBackground);assertEquals(r[0],p.cardBackground());
+            assertEquals(r[1],p.headerBackground());assertEquals(r[3],p.keyText);
+            assertEquals(0x26eeeeee,p.cardStroke());assertEquals(0x26eeeeee,p.headerStroke());
             assertEquals(r[3],p.focusedStroke());
-            double cardContrast=KeyboardThemePalette.contrast(p.keyboardBackground,p.cardBackground());
-            double footerContrast=KeyboardThemePalette.contrast(p.keyboardBackground,p.footerBackground());
-            assertTrue(cardContrast>=1.1 && cardContrast<=1.3);
-            assertTrue(footerContrast>=1.2 && footerContrast<=1.45);
-            assertTrue(footerContrast>cardContrast);
-            assertNotEquals(p.cardBackground(),p.footerBackground());
-            if(r[0]==0xff1b1c1e){
-                assertEquals(0xff2c2c2e,p.cardBackground());
-                assertEquals(0xff343536,p.footerBackground());
-            }
+            assertEquals(r[2],p.headerActionAccent(0));assertEquals(0xff30c6b4,p.headerActionAccent(5));
+            assertEquals(r[2],p.headerActionAccent(6));assertEquals(r[3],p.headerActionAccent(2));
             assertNotEquals(p.cardBackground(),p.focusedBackground());
-            assertNotEquals(p.footerBackground(),p.focusedFooterBackground());
-            for(boolean editor:new boolean[]{false,true}) for(boolean focused:new boolean[]{false,true})
-                assertTrue(KeyboardThemePalette.contrast(p.footerActionText(editor,focused),
-                    focused?p.focusedFooterBackground():p.footerBackground())>=4.5);
-            for(int surface:new int[]{p.cardBackground(),p.footerBackground(),p.focusedBackground(),p.focusedFooterBackground()})
+            assertNotEquals(p.headerBackground(),p.focusedHeaderBackground());
+            for(int action=0;action<8;action++){
+                int accent=p.headerActionAccent(action),stroke=p.headerFocusedStroke(action);
+                assertTrue(stroke==accent||stroke==p.keyText);
+                assertTrue(KeyboardThemePalette.contrast(stroke,p.focusedHeaderBackground())>=3.0);
+                for(boolean focused:new boolean[]{false,true}){
+                    int color=p.headerActionText(action,focused);
+                    assertTrue(color==accent||color==p.keyText); // never a synthetic color
+                    assertTrue(KeyboardThemePalette.contrast(color,
+                            focused?p.focusedHeaderBackground():p.headerBackground())>=4.5);
+                }
+            }
+            for(int surface:new int[]{p.cardBackground(),p.headerBackground(),p.focusedBackground(),p.focusedHeaderBackground()})
                 assertTrue(KeyboardThemePalette.contrast(p.keyText,surface)>=4.5);
+            assertTrue(KeyboardThemePalette.contrast(p.focusedStroke(),p.focusedBackground())>=3.0);
         }
     }
 }
