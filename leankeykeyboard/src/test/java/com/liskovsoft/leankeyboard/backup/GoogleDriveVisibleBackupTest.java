@@ -14,13 +14,13 @@ public class GoogleDriveVisibleBackupTest {
     static final String FOLDER_TAG="mleanKeyboardBackupFolder",PAYLOAD_TAG="mleanKeyboardBackupPayload";
     static final String TAG="encrypted-dictionary-v1";
     static final byte[] OPAQUE=new byte[54];
-    static JSONObject tagged(String key){return new JSONObject().put(key,TAG);}
-    static JSONObject folder(String id,String created){
+    static JSONObject tagged(String key)throws org.json.JSONException{return new JSONObject().put(key,TAG);}
+    static JSONObject folder(String id,String created)throws org.json.JSONException{
         return new JSONObject().put("id",id).put("name","M-Lean Keyboard")
                 .put("mimeType","application/vnd.google-apps.folder").put("appProperties",tagged(FOLDER_TAG))
                 .put("createdTime",created).put("trashed",false);
     }
-    static JSONObject payload(String id,String parent,String created,int size){
+    static JSONObject payload(String id,String parent,String created,int size)throws org.json.JSONException{
         return new JSONObject().put("id",id).put("name","mlean-dictionary-v1.enc")
                 .put("mimeType","application/octet-stream").put("appProperties",tagged(PAYLOAD_TAG))
                 .put("parents",new JSONArray().put(parent)).put("createdTime",created).put("size",size).put("trashed",false);
@@ -66,7 +66,7 @@ public class GoogleDriveVisibleBackupTest {
                 int start=multipart.indexOf("\r\n\r\n")+4,end=multipart.indexOf("\r\n--"+boundary,start);
                 JSONObject meta=new JSONObject(multipart.substring(start,end));
                 lastParent=meta.getJSONArray("parents").getString(0);
-                assertTrue(folders.stream().anyMatch(f->f.getString("id").equals(lastParent)));
+                assertTrue(folders.stream().anyMatch(f->lastParent.equals(f.optString("id"))));
                 assertEquals(TAG,meta.getJSONObject("appProperties").getString(PAYLOAD_TAG));
                 assertEquals("mlean-dictionary-v1.enc",meta.getString("name"));
                 int mediaStart=multipart.indexOf("\r\n\r\n",end)+4;

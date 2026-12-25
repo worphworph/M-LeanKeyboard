@@ -1,4 +1,4 @@
-name: M-LeanKeyboard APK (m16 Drive file release)
+name: M-LeanKeyboard APK (m16 JSON test repair)
 on:
   workflow_dispatch:
   push:
