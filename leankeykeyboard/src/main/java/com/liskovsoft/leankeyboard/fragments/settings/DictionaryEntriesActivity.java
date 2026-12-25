@@ -13,6 +13,7 @@ import android.content.Context;
 import android.widget.*;
 import com.liskovsoft.leankeykeyboard.R;
 import com.liskovsoft.leankeyboard.ime.LocalWordStore;
+import com.liskovsoft.leankeyboard.ime.DictionaryEntryCategory;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,6 +23,7 @@ public final class DictionaryEntriesActivity extends Activity {
     private ListView list;
     private TextView status;
     private Button search;
+    private DictionaryEntryCategory category=DictionaryEntryCategory.ALL;
     private List<LocalWordStore.StoredEntry> visible = new ArrayList<>();
 
     @Override public void onCreate(Bundle state) {
@@ -44,6 +46,33 @@ public final class DictionaryEntriesActivity extends Activity {
         search.setOnClickListener(v->search(true));
         bar.addView(search,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(bar);
+        // Native radio buttons provide explicit selection and TV D-pad focus without keyboard icons.
+        RadioGroup filters=new RadioGroup(this);filters.setOrientation(RadioGroup.HORIZONTAL);
+        int[] filterLabels={R.string.dictionary_filter_all,R.string.dictionary_filter_words,
+                R.string.dictionary_filter_emails,R.string.dictionary_filter_domains,
+                R.string.dictionary_filter_search,R.string.dictionary_filter_multiline};
+        DictionaryEntryCategory[] categories=DictionaryEntryCategory.values();
+        for(int i=0;i<categories.length;i++){
+            RadioButton filter=new RadioButton(this);
+            filter.setId(android.view.View.generateViewId());
+            filter.setText(filterLabels[i]);
+            filter.setSingleLine(true);
+            filter.setTag(categories[i]);
+            filter.setMinWidth(dp(102));
+            filters.addView(filter,new RadioGroup.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+            if(i==0)filters.check(filter.getId());
+        }
+        HorizontalScrollView filterScroll=new HorizontalScrollView(this);
+        filterScroll.setFillViewport(true);filterScroll.setHorizontalScrollBarEnabled(false);
+        filterScroll.addView(filters,new android.widget.FrameLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(filterScroll,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+        filters.setOnCheckedChangeListener((group,checked)->{
+            RadioButton selected=group.findViewById(checked);
+            if(selected==null)return;
+            category=(DictionaryEntryCategory)selected.getTag();
+            search(false);
+        });
         status=new TextView(this);status.setTextSize(15);status.setPadding(0,dp(4),0,dp(4));root.addView(status);
         list=new ListView(this);list.setItemsCanFocus(false);list.setFocusable(true);
         list.setOnItemClickListener((parent,view,position,id)->{
@@ -61,7 +90,7 @@ public final class DictionaryEntriesActivity extends Activity {
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private void search(boolean focusResults){
-        visible=LocalWordStore.get(this).search(query.getText().toString());
+        visible=LocalWordStore.get(this).search(query.getText().toString(),category);
         List<String> labels=new ArrayList<>(visible.size());
         for(LocalWordStore.StoredEntry entry:visible)labels.add(entry.word);
         list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels));

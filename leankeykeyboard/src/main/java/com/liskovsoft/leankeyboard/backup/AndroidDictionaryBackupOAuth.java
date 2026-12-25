@@ -4,7 +4,7 @@ import android.content.Context;
 import java.io.*;
 import java.util.Arrays;
 
-/** User's OAuth client and refresh token are wrapped at rest, never built into APK. */
+/** OAuth client identity and refresh token are wrapped at rest. User tokens are never built into APK. */
 final class AndroidDictionaryBackupOAuth {
     private final AndroidBackupSecrets vault;
     AndroidDictionaryBackupOAuth(Context context){vault=new AndroidBackupSecrets(context);}

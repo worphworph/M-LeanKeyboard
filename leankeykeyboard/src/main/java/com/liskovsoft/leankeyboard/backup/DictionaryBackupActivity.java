@@ -23,7 +23,7 @@ public final class DictionaryBackupActivity extends Activity {
     private boolean busy,updatingDaily;
     private LinearLayout rows;
     private TextView status,code,last,connection;
-    private EditText clientId,clientSecret,recovery,recoveryConfirm;
+    private EditText recovery,recoveryConfirm;
     private CheckBox daily;
     private Button connect,create,restore,sync,disconnect;
     private GoogleDeviceAuthorization.Session session;
@@ -39,8 +39,6 @@ public final class DictionaryBackupActivity extends Activity {
         status=addText("");
         if(!DictionaryBackupRuntime.supported()){status.setText(R.string.dictionary_backup_unsupported);return;}
         connection=addText(getString(R.string.dictionary_backup_not_connected));
-        clientId=field(R.string.dictionary_backup_client_id,false);
-        clientSecret=field(R.string.dictionary_backup_client_secret,true);
         connect=button(R.string.dictionary_backup_connect,this::connect);
         code=addText("");
         recovery=field(R.string.dictionary_backup_recovery,true);
@@ -93,7 +91,7 @@ public final class DictionaryBackupActivity extends Activity {
                 last.setText(getString(R.string.dictionary_backup_last,timestamp==0?
                     getString(R.string.dictionary_backup_never):DateFormat.getDateTimeInstance().format(new Date(timestamp))));
                 connection.setText(authorized?R.string.dictionary_backup_connection_local:R.string.dictionary_backup_not_connected);
-                if(!busy){create.setEnabled(authorized);restore.setEnabled(authorized);sync.setEnabled(authorized);daily.setEnabled(authorized);disconnect.setEnabled(authorized);}
+                if(!busy){connect.setEnabled(!authorized);create.setEnabled(authorized);restore.setEnabled(authorized);sync.setEnabled(authorized);daily.setEnabled(authorized);disconnect.setEnabled(authorized);}
             });
         });
     }
@@ -111,18 +109,17 @@ public final class DictionaryBackupActivity extends Activity {
     }
     private void connect(){
         if(busy)return;
-        final String id=clientId.getText().toString().trim(),secret=clientSecret.getText().toString();
-        if(id.isEmpty()||secret.isEmpty()){status.setText(R.string.dictionary_backup_client_required);return;}
-        // A new OAuth connection requires an explicit confirmation if replacing an existing one.
-        new AlertDialog.Builder(this).setMessage(R.string.dictionary_backup_connect_confirm)
-            .setNegativeButton(android.R.string.cancel,null)
-            .setPositiveButton(android.R.string.ok,(d,w)->beginAuthorization(id,secret)).show();
+        // Existing authorized records continue using their original client and token.
+        // Never replace an existing connection on a normal Connect click.
+        final DriveAppClient configured=DriveAppClient.configured();
+        if(configured==null){status.setText(R.string.dictionary_backup_client_required);return;}
+        beginAuthorization(configured.id,configured.secret);
     }
     private void beginAuthorization(String id,String secret){
         setBusy(true);status.setText(R.string.dictionary_backup_wait);
-        clientSecret.setText("");
         worker.execute(()->{
             try{
+                if(DictionaryBackupRuntime.hasOAuth(this)){main.post(()->finishAuth(false));return;}
                 GoogleDeviceAuthorization auth=new GoogleDeviceAuthorization(id,secret);
                 GoogleDeviceAuthorization.Session s=auth.begin(SystemClock.elapsedRealtime());
                 main.post(()->{

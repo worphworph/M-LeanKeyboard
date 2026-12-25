@@ -12,49 +12,62 @@ public final class LocalWordStore {
     final LocalWordLearning dictionary = new LocalWordLearning();
     private LocalWordStore(Context c) {
         prefs=c.getApplicationContext().getSharedPreferences("mlean_local_words_v1",Context.MODE_PRIVATE);
-        for(Map.Entry<String,?> row:prefs.getAll().entrySet()) try {
-            if(!(row.getValue() instanceof String)) continue;
-            String[] fields=((String)row.getValue()).split("\\|",4);
-            if(fields.length==4) {
-                LocalWordLearning.Entry e = new LocalWordLearning.Entry(Integer.parseInt(fields[0]),fields[1],Integer.parseInt(fields[2]),Long.parseLong(fields[3]));
-                if(row.getKey().equals(LocalWordLearning.key(e))) dictionary.load(e);
-            }
-        } catch(RuntimeException ignored) {}
+        Map<String,?> saved=prefs.getAll();
+        for(Map.Entry<String,?> row:saved.entrySet()) {
+            if(!(row.getValue() instanceof String)||row.getKey().startsWith("context:"))continue;
+            Object metadata=saved.get(DictionarySnapshotCodec.metadataKey(row.getKey()));
+            LocalWordLearning.Entry e=DictionarySnapshotCodec.parseLocal((String)row.getValue(),metadata instanceof String?(String)metadata:null);
+            if(e!=null&&row.getKey().equals(LocalWordLearning.key(e)))dictionary.load(e);
+        }
     }
     public static synchronized LocalWordStore get(Context c) {
         if(instance==null) instance=new LocalWordStore(c);
         return instance;
     }
-    synchronized void record(String word) {
-        if(word==null) return;
-        LocalWordLearning.Entry e = dictionary.record(word,System.currentTimeMillis());
-        if(e==null) return;
-        SharedPreferences.Editor write=prefs.edit().putString(LocalWordLearning.key(e),encode(e));
-        String evicted=dictionary.evict();
-        if(evicted!=null) write.remove(evicted);
+    synchronized boolean record(int category,int context,String word) {
+        if(word==null)return false;
+        LocalWordLearning.Entry e=dictionary.record(category,word,System.currentTimeMillis(),context);
+        if(e==null)return false;
+        SharedPreferences.Editor write=prefs.edit();
+        writeEntry(write,e);
+        evictIfNeeded(write);
         write.apply();
+        return true; // in-memory mutation and asynchronous persistence queued, not disk fsync
     }
-    private static String encode(LocalWordLearning.Entry e) { return e.kind+"|"+e.word+"|"+e.count+"|"+e.time; }
-    public synchronized byte[] snapshot() {
-        java.util.List<String> rows=new java.util.ArrayList<>();
-        for(LocalWordLearning.Entry e:dictionary.snapshot()) rows.add(encode(e));
-        java.util.Collections.sort(rows);
-        StringBuilder out=new StringBuilder("MLD1\n");
-        for(int i=0;i<rows.size();i++) { if(i>0) out.append('\n'); out.append(rows.get(i)); }
-        return out.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    /** Called only after a paired-editor candidate and a separate manual user action were verified. */
+    synchronized boolean recordVerifiedRemote(int category,int context,java.util.List<String> verifiedWords) {
+        SharedPreferences.Editor write=prefs.edit();
+        boolean changed=false;
+        for(String word:verifiedWords){
+            LocalWordLearning.Entry e=dictionary.record(category,word,System.currentTimeMillis(),context);
+            if(e==null)continue;
+            changed=true;
+            writeEntry(write,e);
+            evictIfNeeded(write);
+        }
+        write.apply();
+        dictionary.reset();
+        return changed;
     }
-    public synchronized boolean restore(byte[] candidate,byte[] expectedCurrent) {
-        if(candidate==null || candidate.length>256*1024 || !java.util.Arrays.equals(snapshot(),expectedCurrent)) return false;
-        String decoded=new String(candidate,java.nio.charset.StandardCharsets.UTF_8);
-        if(!decoded.startsWith("MLD1\n") || !java.util.Arrays.equals(candidate,decoded.getBytes(java.nio.charset.StandardCharsets.UTF_8)))return false;
-        java.util.Map<String,LocalWordLearning.Entry> rows=new java.util.HashMap<>();
-        if(decoded.length()>5) for(String row:decoded.substring(5).split("\n",-1)) try {
-            String[] f=row.split("\\|",-1); if(f.length!=4)return false;
-            LocalWordLearning.Entry e=new LocalWordLearning.Entry(Integer.parseInt(f[0]),f[1],Integer.parseInt(f[2]),Long.parseLong(f[3]));
-            if(e.kind<0 || e.kind>2 || !e.word.equals(LocalWordLearning.normalized(e.word,e.kind)) || e.count<1 || e.count>1000000 || e.time<0 || rows.put(LocalWordLearning.key(e),e)!=null || rows.size()>LocalWordLearning.MAX_WORDS)return false;
-        } catch(RuntimeException ex){return false;}
+    private void writeEntry(SharedPreferences.Editor write,LocalWordLearning.Entry e){
+        String key=LocalWordLearning.key(e);
+        write.putString(key,DictionarySnapshotCodec.row(e));
+        if(e.contexts!=0)write.putString(DictionarySnapshotCodec.metadataKey(key),DictionarySnapshotCodec.metadata(e));
+        else write.remove(DictionarySnapshotCodec.metadataKey(key));
+    }
+    private void evictIfNeeded(SharedPreferences.Editor write){
+        String evicted=dictionary.evict();
+        if(evicted!=null)write.remove(evicted).remove(DictionarySnapshotCodec.metadataKey(evicted));
+    }
+    public synchronized byte[] snapshot(){
+        return DictionarySnapshotCodec.encode(dictionary.snapshot());
+    }
+    public synchronized boolean restore(byte[] candidate,byte[] expectedCurrent){
+        if(!java.util.Arrays.equals(snapshot(),expectedCurrent))return false;
+        Map<String,LocalWordLearning.Entry> rows=DictionarySnapshotCodec.decode(candidate);
+        if(rows==null)return false;
         SharedPreferences.Editor write=prefs.edit().clear();
-        for(LocalWordLearning.Entry e:rows.values())write.putString(LocalWordLearning.key(e),encode(e));
+        for(LocalWordLearning.Entry e:rows.values())writeEntry(write,e);
         if(!write.commit())return false;
         dictionary.clear();
         for(LocalWordLearning.Entry e:rows.values())dictionary.load(e);
@@ -67,11 +80,14 @@ public final class LocalWordStore {
         private StoredEntry(LocalWordLearning.Entry exact){this.exact=exact;this.word=exact.word;}
     }
     public synchronized java.util.List<StoredEntry> search(String query) {
-        if(query==null || query.length()>96)return java.util.Collections.emptyList();
-        String needle=query.trim().toLowerCase(Locale.ROOT);
+        return search(query,DictionaryEntryCategory.ALL);
+    }
+    public synchronized java.util.List<StoredEntry> search(String query,DictionaryEntryCategory category) {
+        String needle=DictionaryEntryCategory.normalizedQuery(query);
+        if(needle==null||category==null)return java.util.Collections.emptyList();
         java.util.List<LocalWordLearning.Entry> entries=new java.util.ArrayList<>();
         for(LocalWordLearning.Entry e:dictionary.snapshot())
-            if(e.word.toLowerCase(Locale.ROOT).contains(needle))entries.add(e);
+            if(category.matches(e,needle))entries.add(e);
         java.util.Collections.sort(entries,(a,b)->{
             int compared=a.word.toLowerCase(Locale.ROOT).compareTo(b.word.toLowerCase(Locale.ROOT));
             return compared!=0?compared:Integer.compare(a.kind,b.kind);
@@ -85,7 +101,8 @@ public final class LocalWordStore {
         synchronized(dictionary){
             LocalWordLearning.Entry exact=expected.exact;
             if(!dictionary.snapshot().contains(exact))return false;
-            if(!prefs.edit().remove(LocalWordLearning.key(exact)).commit())return false;
+            String key=LocalWordLearning.key(exact);
+            if(!prefs.edit().remove(key).remove(DictionarySnapshotCodec.metadataKey(key)).commit())return false;
             return dictionary.removeExact(exact);
         }
     }

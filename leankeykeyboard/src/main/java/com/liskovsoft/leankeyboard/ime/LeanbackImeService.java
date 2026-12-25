@@ -45,6 +45,122 @@ public class LeanbackImeService extends KeyMapperImeService {
     private LeanbackSuggestionsFactory mSuggestionsFactory;
     private LocalWordStore mLocalWordStore;
     private int mLearningSelectionStart = -1, mLearningSelectionEnd = -1;
+    private TypedLearningCommit mPendingLearningCommit;
+    private RemoteLearningCandidate mRemoteLearningCandidate;
+    private long mRemoteLearningGeneration=-1;
+    private final LearningDiagnostics learningDiagnostics=new LearningDiagnostics();
+    private void learningDiagnostic(LearningDiagnostics.Event event,LearningDiagnostics.Path path,int mode,int context){
+        try {
+            String line=learningDiagnostics.message(android.os.SystemClock.elapsedRealtime(),event,path,mode,context);
+            if(line!=null)Log.i("MLeanLearning",line);
+        } catch(RuntimeException ignored) {} // diagnostics must never alter editor behavior
+    }
+    private LearningDiagnostics.Path currentDiagnosticAction(){
+        EditorInfo info=getCurrentInputEditorInfo();
+        return LearningDiagnostics.editorAction(info==null?0:info.imeOptions);
+    }
+    private static LearningDiagnostics.Path commitPath(TypedLearningCommit task){
+        if(task.remote!=null)return task.confirmRemote?LearningDiagnostics.Path.SPACE:LearningDiagnostics.Path.REMOTE;
+        if(task.evidence.domainPrior!=null)return LearningDiagnostics.Path.DOMAIN;
+        String key=task.evidence.key;
+        return key!=null&&key.codePointCount(0,key.length())==1&&Character.isWhitespace(key.codePointAt(0))
+                ?LearningDiagnostics.Path.SPACE:LearningDiagnostics.Path.KEY;
+    }
+    private void diagnosticTask(LearningDiagnostics.Event event,TypedLearningCommit task){
+        learningDiagnostic(event,commitPath(task),task.mode,task.context);
+    }
+    private void diagnosticSave(boolean queued,LearningDiagnostics.Path path,int mode,int context){
+        learningDiagnostic(queued?LearningDiagnostics.Event.SAVE_QUEUED:LearningDiagnostics.Event.SAVE_SKIPPED,path,mode,context);
+    }
+    private final Runnable confirmLearningCommit = this::confirmLearningCommitNow;
+    private void confirmLearningCommitNow() {
+        if (mPendingLearningCommit==null) return;
+        if (resolveLearningCommit(false)) {
+            if (mRelayViewActive && mKeyboardController.areSuggestionsEnabled()) refreshSuggestionRows();
+        } else {
+            mPendingLearningCommit.attempts++;
+            if (mPendingLearningCommit.attempts < 4) mHandler.postDelayed(confirmLearningCommit, 40);
+            else {
+                diagnosticTask(LearningDiagnostics.Event.CANDIDATE_TIMEOUT,mPendingLearningCommit);
+                invalidateLearning();
+            }
+        }
+    }
+
+    private static final class TypedLearningCommit {
+        final long generation;
+        final LearningCommitEvidence evidence;
+        final RemoteLearningCandidate remote;
+        final boolean confirmRemote;
+        final int mode, context;
+        int attempts;
+        TypedLearningCommit(long generation, LearningCommitEvidence evidence,int mode,int context) {
+            this(generation,evidence,null,false,mode,context);
+        }
+        TypedLearningCommit(long generation, LearningCommitEvidence evidence,RemoteLearningCandidate remote,boolean confirmRemote,int mode,int context) {
+            this.generation=generation; this.evidence=evidence;this.remote=remote;this.confirmRemote=confirmRemote;
+            this.mode=mode;this.context=context;
+        }
+    }
+
+    private void cancelLearningCommit() {
+        mHandler.removeCallbacks(confirmLearningCommit);
+        mPendingLearningCommit=null;
+    }
+
+    /** Never infer the typed token from editor text; use it only to verify our own key. */
+    private boolean resolveLearningCommit(boolean finalCheck) {
+        TypedLearningCommit task=mPendingLearningCommit;
+        if (task==null) return true;
+        if (task.generation!=mEditorGeneration || !learningAllowed() ||
+                task.mode!=currentLearningMode() || task.context!=currentLearningContext()) {
+            diagnosticTask(LearningDiagnostics.Event.CANDIDATE_CANCELLED,task);
+            invalidateLearning(); return true;
+        }
+        try {
+            InputConnection c=getCurrentInputConnection();
+            if(c==null) { diagnosticTask(LearningDiagnostics.Event.CANDIDATE_UNAVAILABLE,task);invalidateLearning();return true; }
+            CharSequence actual=c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0);
+            int verdict=task.evidence.verify(actual);
+            if(verdict==LearningCommitEvidence.CONFIRMED) {
+                CharSequence after=c.getTextAfterCursor(1,0);
+                if (selection(c) || after==null || !task.evidence.after.equals(after.toString())) {
+                    diagnosticTask(LearningDiagnostics.Event.CANDIDATE_MISMATCH,task);
+                    invalidateLearning();return true;
+                }
+                cancelLearningCommit();
+                LocalWordStore store=words();
+                if(commitPath(task)!=LearningDiagnostics.Path.KEY)
+                    diagnosticTask(LearningDiagnostics.Event.CANDIDATE_VERIFIED,task);
+                if(task.remote!=null) {
+                    if(task.confirmRemote) recordRemoteCandidate(task.remote,LearningDiagnostics.Path.SPACE);
+                    else {
+                        mRemoteLearningCandidate=task.remote;
+                        mRemoteLearningGeneration=task.generation;
+                    }
+                } else if(task.evidence.domainPrior!=null) {
+                    if(!store.dictionary.completeEmail(task.evidence.domainPrior,task.evidence.expected)){
+                        diagnosticTask(LearningDiagnostics.Event.CANDIDATE_MISMATCH,task);invalidateLearning();
+                    }
+                } else {
+                    boolean queued=store.record(task.mode,task.context,store.dictionary.acceptedKey(task.evidence.key,
+                            task.evidence.before,task.evidence.after,task.evidence.selected));
+                    if(commitPath(task)==LearningDiagnostics.Path.SPACE)
+                        diagnosticSave(queued,LearningDiagnostics.Path.SPACE,task.mode,task.context);
+                }
+                return true;
+            }
+            if(verdict==LearningCommitEvidence.CONFLICT || finalCheck) {
+                diagnosticTask(verdict==LearningCommitEvidence.CONFLICT?LearningDiagnostics.Event.CANDIDATE_MISMATCH:
+                        LearningDiagnostics.Event.CANDIDATE_TIMEOUT,task);
+                invalidateLearning();return true;
+            }
+            return false; // an asynchronous editor has not applied the key yet
+        } catch(RuntimeException ignored) {
+            diagnosticTask(LearningDiagnostics.Event.CANDIDATE_UNAVAILABLE,task);
+            invalidateLearning();return true;
+        }
+    }
 
     private boolean learningAllowed() {
         EditorInfo info = getCurrentInputEditorInfo();
@@ -53,6 +169,14 @@ public class LeanbackImeService extends KeyMapperImeService {
                 && info != null && LocalWordLearning.eligible(info.inputType, info.imeOptions, info.fieldName, info.hintText, info.label, info.privateImeOptions);
     }
 
+    private int currentLearningMode(){
+        EditorInfo info=getCurrentInputEditorInfo();
+        return info==null ? LocalWordLearning.WORD : LocalWordLearning.modeFor(info.inputType);
+    }
+    private int currentLearningContext(){
+        EditorInfo info=getCurrentInputEditorInfo();
+        return info==null ? DictionaryWordContext.UNKNOWN : DictionaryWordContext.classify(info.inputType,info.imeOptions);
+    }
     private LocalWordStore words() {
         if (mLocalWordStore == null) mLocalWordStore = LocalWordStore.get(this);
         EditorInfo info=getCurrentInputEditorInfo();
@@ -61,10 +185,38 @@ public class LeanbackImeService extends KeyMapperImeService {
     }
 
     private void resetLearning() {
+        cancelLearningCommit();
+        clearRemoteLearningCandidate();
         if (mLocalWordStore != null) mLocalWordStore.dictionary.reset();
     }
     private void invalidateLearning() {
+        cancelLearningCommit();
+        clearRemoteLearningCandidate();
         if (mLocalWordStore != null) mLocalWordStore.dictionary.invalidate();
+    }
+    private void clearRemoteLearningCandidate() {
+        mRemoteLearningCandidate=null;
+        mRemoteLearningGeneration=-1;
+    }
+    /** Consume only verified content from the authenticated editor relay, never from an arbitrary editor read. */
+    private RemoteLearningCandidate takeRemoteLearningCandidate(InputConnection c) {
+        resolveLearningCommit(true);
+        RemoteLearningCandidate candidate=mRemoteLearningCandidate;
+        long generation=mRemoteLearningGeneration;
+        clearRemoteLearningCandidate();
+        if(candidate==null || generation!=mEditorGeneration || !learningAllowed())return null;
+        try {
+            EditorInfo info=getCurrentInputEditorInfo();
+            return info!=null && candidate.context==currentLearningContext() && candidate.matches(LocalWordLearning.modeFor(info.inputType),
+                    c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0),
+                    c.getTextAfterCursor(1,0),selection(c)) ? candidate : null;
+        } catch(RuntimeException ignored) { return null; }
+    }
+    private void recordRemoteCandidate(RemoteLearningCandidate candidate,LearningDiagnostics.Path path) {
+        if(candidate==null || mLocalWordStore==null)return;
+        // Record with the original verified category even if the action changes focus.
+        diagnosticSave(mLocalWordStore.recordVerifiedRemote(candidate.mode,candidate.context,candidate.words),
+                path,candidate.mode,candidate.context);
     }
     private boolean selection(InputConnection c) {
         CharSequence selected = c.getSelectedText(0);
@@ -72,29 +224,34 @@ public class LeanbackImeService extends KeyMapperImeService {
                 || (mLearningSelectionStart >= 0 && mLearningSelectionEnd >= 0 && mLearningSelectionStart != mLearningSelectionEnd);
     }
     private void commitTypedKey(InputConnection c, int keyCode, CharSequence text) {
+        // Resolve the previous key before capturing evidence for the next.
+        resolveLearningCommit(true);
+        RemoteLearningCandidate remote = null;
+        if (keyCode==LeanbackKeyboardView.ASCII_SPACE && " ".contentEquals(text==null?"":text)) remote=takeRemoteLearningCandidate(c);
+        else clearRemoteLearningCandidate();
         boolean eligible = learningAllowed() && keyCode != LeanbackKeyboardView.NOT_A_KEY && text != null
                 && text.toString().codePointCount(0, text.length()) == 1;
-        CharSequence before = null, after = null;
-        boolean selected = true;
+        LearningCommitEvidence evidence = null;
         if (eligible) {
             try {
-                before = c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1, 0);
-                after = c.getTextAfterCursor(1, 0);
-                selected = selection(c);
-            } catch(RuntimeException ignored) { eligible = false; }
+                CharSequence before=c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0);
+                CharSequence after=c.getTextAfterCursor(1,0);
+                evidence=LearningCommitEvidence.capture(text.toString(),before,after,selection(c),LocalWordLearning.MAX_CHARS+1);
+            } catch(RuntimeException ignored) {}
         }
+        int mode=currentLearningMode(), context=currentLearningContext();
         boolean accepted = c.commitText(text, 1);
-        if (!eligible || !accepted) { invalidateLearning(); return; }
-        try {
-            CharSequence actual = c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1, 0);
-            if (actual == null || before == null) { invalidateLearning(); return; }
-            String expected=before.toString()+text;
-            if(expected.length()>LocalWordLearning.MAX_CHARS+1) expected=expected.substring(expected.length()-LocalWordLearning.MAX_CHARS-1);
-            if(!actual.toString().equals(expected)) { invalidateLearning(); return; }
-            words().record(words().dictionary.acceptedKey(text.toString(),before,after,selected));
-        } catch(RuntimeException ignored) { invalidateLearning(); }
+        if (evidence==null || !accepted) {
+            if(eligible&&(keyCode==LeanbackKeyboardView.ASCII_SPACE||!accepted))
+                learningDiagnostic(accepted?LearningDiagnostics.Event.CANDIDATE_UNAVAILABLE:LearningDiagnostics.Event.COMMIT_REJECTED,
+                        keyCode==LeanbackKeyboardView.ASCII_SPACE?LearningDiagnostics.Path.SPACE:LearningDiagnostics.Path.KEY,mode,context);
+            invalidateLearning(); return;
+        }
+        mPendingLearningCommit=new TypedLearningCommit(mEditorGeneration,evidence,remote,remote!=null,mode,context);
+        if (!resolveLearningCommit(false)) mHandler.postDelayed(confirmLearningCommit,24);
     }
     private String completedLearningWord(InputConnection c) {
+        resolveLearningCommit(true);
         if (!learningAllowed() || mLocalWordStore == null) { resetLearning(); return null; }
         try {
             return words().dictionary.explicitCommit(c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0),
@@ -102,6 +259,7 @@ public class LeanbackImeService extends KeyMapperImeService {
         } catch(RuntimeException ignored) { invalidateLearning(); return null; }
     }
     private void refreshSuggestionRows() {
+        resolveLearningCommit(false);
         java.util.List<String> learned = java.util.Collections.emptyList();
         if (learningAllowed() && mLocalWordStore != null) {
             try {
@@ -115,6 +273,32 @@ public class LeanbackImeService extends KeyMapperImeService {
         }
         mKeyboardController.updateSuggestions(mSuggestionsFactory.getSuggestions(learned));
     }
+    /** Built-in email suffix: remain in the same editor; do not submit it. */
+    private void selectEmailDomain(InputConnection c, CharSequence domain) {
+        resolveLearningCommit(true);
+        EditorInfo info=getCurrentInputEditorInfo();
+        if(info==null || LocalWordLearning.modeFor(info.inputType)!=LocalWordLearning.EMAIL) return;
+        try {
+            EmailDomainCompletion edit=EmailDomainCompletion.plan(
+                    c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0),
+                    c.getTextAfterCursor(LocalWordLearning.MAX_CHARS+1,0),domain,selection(c));
+            if(edit==null || edit.completed.equals(edit.before+edit.after)) return;
+            LearningCommitEvidence evidence=null;
+            if(learningAllowed() && mLocalWordStore!=null && edit.after.isEmpty()
+                    && words().dictionary.canCompleteEmail(edit.before)) evidence=LearningCommitEvidence.domain(edit);
+            if(evidence!=null) mPendingLearningCommit=new TypedLearningCommit(mEditorGeneration,evidence,LocalWordLearning.EMAIL,DictionaryWordContext.UNKNOWN);
+            else invalidateLearning();
+            c.beginBatchEdit();
+            boolean accepted;
+            try {
+                boolean deleted=(edit.deleteBefore==0 && edit.deleteAfter==0)
+                        || c.deleteSurroundingText(edit.deleteBefore,edit.deleteAfter);
+                accepted=deleted && c.commitText(edit.suffix,1);
+            } finally { c.endBatchEdit(); }
+            if(!accepted) invalidateLearning();
+            else if(evidence!=null && !resolveLearningCommit(false)) mHandler.postDelayed(confirmLearningCommit,24);
+        } catch(RuntimeException ignored) { invalidateLearning(); }
+    }
     private void selectLearned(InputConnection c, CharSequence suggestion) {
         if (!learningAllowed() || mLocalWordStore == null) return;
         LocalWordLearning d = words().dictionary;
@@ -122,13 +306,14 @@ public class LeanbackImeService extends KeyMapperImeService {
             String prefix = d.prefix();
             if (prefix.isEmpty() || !d.suggestions(prefix,4).contains(suggestion.toString())
                     || !d.matches(c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0),c.getTextAfterCursor(1,0),selection(c))) return;
+            int mode=currentLearningMode(),context=currentLearningContext();
             c.beginBatchEdit();
             try {
                 String value=suggestion.toString();
                 boolean accepted;
                 if (value.startsWith(prefix)) accepted=c.commitText(value.substring(prefix.length()),1);
                 else accepted=c.deleteSurroundingText(prefix.length(),0) && c.commitText(suggestion,1);
-                if (accepted) words().record(value);
+                if (accepted) diagnosticSave(mLocalWordStore.record(mode,context,value),LearningDiagnostics.Path.SUGGESTION,mode,context);
             } finally { c.endBatchEdit(); }
         } catch(RuntimeException ignored) {}
         finally { invalidateLearning(); }
@@ -494,6 +679,32 @@ public class LeanbackImeService extends KeyMapperImeService {
                 && (info.inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT;
     }
 
+    boolean insertRemoteText(long editorGeneration,String text) {
+        invalidateLearning();
+        if(editorGeneration!=mEditorGeneration || !canDictate() || text==null || text.trim().isEmpty())return false;
+        InputConnection c=getCurrentInputConnection();
+        if(c==null)return false;
+        try {
+            RemoteLearningCandidate candidate=null;
+            if(learningAllowed()) {
+                EditorInfo info=getCurrentInputEditorInfo();
+                if(info!=null) candidate=RemoteLearningCandidate.capture(LocalWordLearning.modeFor(info.inputType),currentLearningContext(),text,
+                        c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0),c.getTextAfterCursor(1,0),selection(c));
+            }
+            if(candidate!=null) {
+                // Stage only. The paired relay's own commit cannot save a dictionary entry.
+                words();
+                mPendingLearningCommit=new TypedLearningCommit(mEditorGeneration,candidate.evidence,candidate,false,candidate.mode,candidate.context);
+            }
+            if(!c.commitText(text,1)) { invalidateLearning();return false; }
+            if(candidate!=null && !resolveLearningCommit(false))mHandler.postDelayed(confirmLearningCommit,24);
+            mEnterSpaceBeforeCommitting=false;
+            clearSuggestionsDelayed();
+            requestPreviewRefresh();
+            return true;
+        } catch(RuntimeException ignored) { invalidateLearning();return false; }
+    }
+
     boolean insertDictationText(long editorGeneration, String text) {
         invalidateLearning();
         if (editorGeneration != mEditorGeneration || !canDictate() || text == null || text.trim().isEmpty()) return false;
@@ -571,6 +782,12 @@ public class LeanbackImeService extends KeyMapperImeService {
                         updateSuggestions = true;
                         break;
                     }
+                    if (mSuggestionsFactory.isDomainRow(keyCode,text)) {
+                        selectEmailDomain(connection,text);
+                        mEnterSpaceBeforeCommitting=false;
+                        updateSuggestions=true;
+                        break;
+                    }
                     invalidateLearning();
                     if (!mSuggestionsFactory.shouldSuggestionsAmend()) {
                         connection.deleteSurroundingText(LeanbackUtils.getCharLengthBeforeCursor(connection), LeanbackUtils.getCharLengthAfterCursor(connection));
@@ -583,15 +800,31 @@ public class LeanbackImeService extends KeyMapperImeService {
                     connection.commitText(text, 1);
                     mEnterSpaceBeforeCommitting = true;
                 case InputListener.ENTRY_TYPE_ACTION:  // User presses Go, Send, Search etc
-                    String completed = type == InputListener.ENTRY_TYPE_ACTION ? completedLearningWord(connection) : null;
+                    int commitMode=currentLearningMode(),commitContext=currentLearningContext();
+                    LearningDiagnostics.Path actionPath=currentDiagnosticAction();
+                    boolean diagnosticEligible=learningAllowed();
+                    RemoteLearningCandidate confirmedRemote = type == InputListener.ENTRY_TYPE_ACTION ? takeRemoteLearningCandidate(connection) : null;
+                    String completed = type == InputListener.ENTRY_TYPE_ACTION && confirmedRemote==null ? completedLearningWord(connection) : null;
+                    if(diagnosticEligible){
+                        learningDiagnostic(LearningDiagnostics.Event.ACTION_REQUESTED,actionPath,commitMode,commitContext);
+                        learningDiagnostic(completed!=null||confirmedRemote!=null?LearningDiagnostics.Event.CANDIDATE_VERIFIED:
+                                LearningDiagnostics.Event.CANDIDATE_UNAVAILABLE,actionPath,commitMode,commitContext);
+                    }
                     boolean result = sendDefaultEditorAction(true);
-                    if (result && completed != null && mLocalWordStore != null) mLocalWordStore.record(completed);
-
                     if (result) {
                         hideWindow(); // SmartYouTubeTV: hide kbd on search page fix
                     } else {
-                        LeanbackUtils.sendEnterKey(connection);
+                        // Same fallback event as LeanbackUtils.sendEnterKey, but keep the acceptance result.
+                        actionPath=LearningDiagnostics.Path.ENTER_FALLBACK;
+                        result=connection.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_ENTER));
                     }
+                    if(diagnosticEligible)
+                        learningDiagnostic(result?LearningDiagnostics.Event.ACTION_ACCEPTED:LearningDiagnostics.Event.ACTION_REJECTED,
+                                actionPath,commitMode,commitContext);
+                    if (result && confirmedRemote!=null) recordRemoteCandidate(confirmedRemote,actionPath);
+                    else if (result && completed != null && mLocalWordStore != null)
+                        diagnosticSave(mLocalWordStore.record(commitMode,commitContext,completed),actionPath,commitMode,commitContext);
+                    else if(diagnosticEligible) diagnosticSave(false,actionPath,commitMode,commitContext);
 
                     updateSuggestions = false;
                     break;
@@ -688,7 +921,21 @@ public class LeanbackImeService extends KeyMapperImeService {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
         mLearningSelectionStart = newSelStart;
         mLearningSelectionEnd = newSelEnd;
-        if (newSelStart != newSelEnd || newSelStart < oldSelStart || newSelStart > oldSelStart + 2) invalidateLearning();
+        if (newSelStart != newSelEnd) {
+            invalidateLearning();
+        } else if (mPendingLearningCommit != null) {
+            if(resolveLearningCommit(false) && mRelayViewActive && mKeyboardController.areSuggestionsEnabled()) refreshSuggestionRows();
+        } else if (newSelStart < oldSelStart) {
+            invalidateLearning();
+        } else if (newSelStart > oldSelStart + 2 && mLocalWordStore != null && !mLocalWordStore.dictionary.prefix().isEmpty()) {
+            // WebView may coalesce forward selection updates after accepted commits.
+            // A jump is safe only if the current verified own prefix still matches.
+            try {
+                InputConnection c=getCurrentInputConnection();
+                if(c==null || !mLocalWordStore.dictionary.matches(c.getTextBeforeCursor(LocalWordLearning.MAX_CHARS+1,0),
+                        c.getTextAfterCursor(1,0),selection(c))) invalidateLearning();
+            } catch(RuntimeException ignored) { invalidateLearning(); }
+        }
         requestPreviewRefresh();
     }
 
@@ -867,6 +1114,9 @@ public class LeanbackImeService extends KeyMapperImeService {
         long started = System.nanoTime();
         super.onStartInputView(info, restarting);
         mRelayViewActive = true;
+        if(learningAllowed()) learningDiagnostic(LearningDiagnostics.Event.EDITOR_ALLOWED,currentDiagnosticAction(),
+                currentLearningMode(),currentLearningContext());
+        else learningDiagnostic(LearningDiagnostics.Event.EDITOR_BLOCKED,LearningDiagnostics.Path.NONE,-1,0);
         ClipboardRelayService.ensureStarted(this, false);
         ensureRelay(false);
 

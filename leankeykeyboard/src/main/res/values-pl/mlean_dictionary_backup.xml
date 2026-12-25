@@ -1,9 +1,7 @@
 <resources>
     <string name="dictionary_backup_title">Kopia słownika</string>
-    <string name="dictionary_backup_intro">Tylko zaszyfrowany słownik wyuczonych słów. Bez haseł i historii schowka. Skonfiguruj własnego klienta OAuth Google TV. Zapisz hasło odzyskiwania poza urządzeniem; będzie potrzebne po ponownej instalacji.</string>
+    <string name="dictionary_backup_intro">Tylko zaszyfrowany słownik wyuczonych słów. Bez haseł i historii schowka. Połącz Dysk Google, wpisując na telefonie kod z telewizora. Zapisz hasło odzyskiwania poza urządzeniem; będzie potrzebne po ponownej instalacji.</string>
     <string name="dictionary_backup_unsupported">Kopia wymaga Androida 8 lub nowszego.</string>
-    <string name="dictionary_backup_client_id">Identyfikator klienta OAuth Google TV</string>
-    <string name="dictionary_backup_client_secret">Sekret klienta OAuth Google TV</string>
     <string name="dictionary_backup_connect">Połącz z Dyskiem Google</string>
     <string name="dictionary_backup_recovery">Hasło odzyskiwania (minimum 12 znaków)</string>
     <string name="dictionary_backup_create">Utwórz nową zaszyfrowaną kopię</string>
@@ -13,7 +11,7 @@
     <string name="dictionary_backup_daily">Automatyczna kopia raz dziennie, tylko po zmianie</string>
     <string name="dictionary_backup_last">Ostatnia udana synchronizacja: %1$s</string>
     <string name="dictionary_backup_never">Nigdy</string>
-    <string name="dictionary_backup_client_required">Wprowadź obie wartości klienta OAuth z własnego projektu Google Cloud.</string>
+    <string name="dictionary_backup_client_required">Połączenie z Dyskiem Google nie zostało jeszcze skonfigurowane w tej wersji aplikacji. Użyj skonfigurowanej wersji.</string>
     <string name="dictionary_backup_connect_confirm">Połączyć konto Google z dostępem wyłącznie do danych tej aplikacji? Ponowne połączenie wymaga odtworzenia istniejącej kopii przed wysłaniem kolejnej.</string>
     <string name="dictionary_backup_code">Na telefonie otwórz %1$s i wpisz kod %2$s. Tam zatwierdź dostęp.</string>
     <string name="dictionary_backup_wait">Pracuję…</string>

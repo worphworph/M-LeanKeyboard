@@ -22,11 +22,15 @@ final class LocalWordLearning {
         final int kind;
         final int count;
         final long time;
+        final int contexts;
         Entry(String word, int count, long time) {
             this(WORD,word,count,time);
         }
         Entry(int kind, String word, int count, long time) {
-            this.kind=kind; this.word = word; this.count = count; this.time = time;
+            this(kind,word,count,time,DictionaryWordContext.UNKNOWN);
+        }
+        Entry(int kind,String word,int count,long time,int contexts){
+            this.kind=kind;this.word=word;this.count=count;this.time=time;this.contexts=contexts;
         }
     }
     static boolean eligible(int type, int options, CharSequence... metadata) {
@@ -83,6 +87,14 @@ final class LocalWordLearning {
         }
         pending += key; return null;
     }
+    synchronized boolean canCompleteEmail(String ownPrefix) {
+        return mode==EMAIL && !blocked && !pending.isEmpty() && pending.equals(ownPrefix);
+    }
+    synchronized boolean completeEmail(String ownPrefix,String completed) {
+        if(!canCompleteEmail(ownPrefix) || normalized(completed,EMAIL)==null) return false;
+        pending=completed;
+        return true;
+    }
     synchronized String explicitCommit(CharSequence before, CharSequence after, boolean selection) {
         String result = !blocked && matches(before,after,selection) ? normalized(pending,mode) : null;
         reset(); return result;
@@ -115,15 +127,25 @@ final class LocalWordLearning {
     static String key(Entry e) { return e.kind+":"+e.word.toLowerCase(Locale.ROOT); }
     synchronized java.util.List<Entry> snapshot() { return new java.util.ArrayList<>(entries.values()); }
     synchronized void load(Entry e) {
-        if (e.kind<WORD || e.kind>HOST || !e.word.equals(normalized(e.word,e.kind)) || e.count < 1 || e.count > 1000000 || e.time < 0) return;
+        if (e.kind<WORD || e.kind>HOST || !DictionaryWordContext.valid(e.kind,e.contexts) || !e.word.equals(normalized(e.word,e.kind)) || e.count < 1 || e.count > 1000000 || e.time < 0) return;
         if (entries.size() < MAX_WORDS) entries.put(key(e),e);
     }
     synchronized Entry record(String w, long now) {
-        w=normalized(w,mode);
+        return record(mode,w,now);
+    }
+    synchronized Entry record(int category,String w,long now) {
+        return record(category,w,now,DictionaryWordContext.UNKNOWN);
+    }
+    synchronized Entry record(int category,String w,long now,int contexts) {
+        if(category<WORD || category>HOST || !DictionaryWordContext.valid(category,contexts))return null;
+        w=normalized(w,category);
         if (w==null) return null;
-        String k = mode+":"+w.toLowerCase(Locale.ROOT);
+        String k = category+":"+w.toLowerCase(Locale.ROOT);
         Entry prev = entries.get(k);
-        Entry e = new Entry(mode,w, prev == null ? 1 : Math.min(1000000,prev.count+1),now);
+        int previous=prev==null?0:prev.contexts;
+        // Legacy/unknown appears under ordinary; retain it there after a proven new context.
+        if(prev!=null&&category==WORD&&previous==0&&contexts!=0)previous=DictionaryWordContext.ORDINARY;
+        Entry e = new Entry(category,w, prev == null ? 1 : Math.min(1000000,prev.count+1),now,previous|contexts);
         entries.put(k,e); return e;
     }
     synchronized String evict() {

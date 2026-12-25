@@ -5,7 +5,7 @@
     <string name="dictionary_entries_count">Matching entries: %1$d</string>
     <string name="dictionary_entries_empty">No matching learned entries</string>
     <string name="dictionary_entries_remove">Remove entry</string>
-    <string name="dictionary_entries_remove_confirm">Remove this entry from the local dictionary? A previously saved backup may still contain it.</string>
+    <string name="dictionary_entries_remove_confirm">Remove this entry from the local dictionary and every category where it appears? A previously saved backup may still contain it.</string>
     <string name="dictionary_entries_changed">Entry changed or could not be saved. The list has been refreshed.</string>
     <string name="dictionary_clear_backup_warning">Remove all locally learned entries? Existing encrypted Drive backups are kept; an older backup may restore deleted entries.</string>
     <string name="dictionary_backup_connection_local">Google Drive: authorization saved on this device</string>
@@ -13,4 +13,10 @@
     <string name="dictionary_backup_disconnect">Disconnect this device</string>
     <string name="dictionary_backup_disconnect_confirm">Stop automatic backups and remove the saved Google connection on this device? Learned entries and existing Drive backups are kept. To revoke account permission, use your Google account settings.</string>
     <string name="dictionary_backup_disconnected">Disconnected. Local dictionary and saved Drive backups are unchanged.</string>
+    <string name="dictionary_filter_all">All</string>
+    <string name="dictionary_filter_words">Ordinary text</string>
+    <string name="dictionary_filter_emails">Emails</string>
+    <string name="dictionary_filter_domains">Domains</string>
+    <string name="dictionary_filter_search">Search</string>
+    <string name="dictionary_filter_multiline">Long text</string>
 </resources>

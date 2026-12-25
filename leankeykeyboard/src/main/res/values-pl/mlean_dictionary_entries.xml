@@ -5,7 +5,7 @@
     <string name="dictionary_entries_count">Pasujące wpisy: %1$d</string>
     <string name="dictionary_entries_empty">Brak pasujących wpisów</string>
     <string name="dictionary_entries_remove">Usuń wpis</string>
-    <string name="dictionary_entries_remove_confirm">Usunąć ten wpis z lokalnego słownika? Wcześniejsza kopia może nadal go zawierać.</string>
+    <string name="dictionary_entries_remove_confirm">Usunąć ten wpis z lokalnego słownika i wszystkich kategorii, w których występuje? Wcześniejsza kopia może nadal go zawierać.</string>
     <string name="dictionary_entries_changed">Wpis się zmienił lub nie udało się zapisać. Lista została odświeżona.</string>
     <string name="dictionary_clear_backup_warning">Usunąć wszystkie lokalnie wyuczone wpisy? Istniejące zaszyfrowane kopie na Dysku Google pozostaną; starsza kopia może przywrócić usunięte wpisy.</string>
     <string name="dictionary_backup_connection_local">Dysk Google: zapisano autoryzację na tym urządzeniu</string>
@@ -13,4 +13,10 @@
     <string name="dictionary_backup_disconnect">Rozłącz to urządzenie</string>
     <string name="dictionary_backup_disconnect_confirm">Zatrzymać automatyczne kopie i usunąć zapisane połączenie Google na tym urządzeniu? Lokalny słownik i istniejące kopie na Dysku pozostaną. Dostęp do konta możesz cofnąć w ustawieniach konta Google.</string>
     <string name="dictionary_backup_disconnected">Rozłączono. Lokalny słownik i zapisane kopie na Dysku pozostały bez zmian.</string>
+    <string name="dictionary_filter_all">Wszystkie</string>
+    <string name="dictionary_filter_words">Zwykły tekst</string>
+    <string name="dictionary_filter_emails">E-maile</string>
+    <string name="dictionary_filter_domains">Domeny</string>
+    <string name="dictionary_filter_search">Wyszukiwanie</string>
+    <string name="dictionary_filter_multiline">Dłuższy tekst</string>
 </resources>

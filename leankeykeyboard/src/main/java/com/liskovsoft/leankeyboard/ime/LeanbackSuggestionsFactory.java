@@ -44,19 +44,28 @@ public class LeanbackSuggestionsFactory {
     }
 
     private final java.util.Map<Integer,String> mLearnedRows = new java.util.HashMap<>();
+    private final java.util.Map<Integer,String> mDomainRows = new java.util.HashMap<>();
 
     public ArrayList<String> getSuggestions(java.util.List<String> learned) {
         ArrayList<String> result = new ArrayList<>();
         for(int i=0;i<mAppCount && result.size()<mNumSuggestions;i++) result.add(mSuggestions.get(i));
         mLearnedRows.clear();
+        mDomainRows.clear();
         for (String word : learned) {
             if (result.size() >= mNumSuggestions) break;
             if (result.contains(word) || mSuggestions.contains(word)) continue;
             mLearnedRows.put(result.size(), word);
             result.add(word);
         }
-        for(int i=mAppCount;i<mSuggestions.size() && result.size()<mNumSuggestions;i++) result.add(mSuggestions.get(i));
+        for(int i=mAppCount;i<mSuggestions.size() && result.size()<mNumSuggestions;i++) {
+            if(mMode==MODE_DOMAIN) mDomainRows.put(result.size(),mSuggestions.get(i));
+            result.add(mSuggestions.get(i));
+        }
         return result;
+    }
+
+    public boolean isDomainRow(int index, CharSequence text) {
+        return text != null && text.toString().equals(mDomainRows.get(index));
     }
 
     public boolean isLearnedRow(int index, CharSequence text) {
@@ -89,7 +98,7 @@ public class LeanbackSuggestionsFactory {
         switch (LeanbackUtils.getInputTypeClass(info)) {
             case InputType.TYPE_CLASS_TEXT:
                 switch (LeanbackUtils.getInputTypeVariation(info)) {
-                    case InputType.TYPE_DATETIME_VARIATION_TIME:
+                    case InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS:
                     case InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS:
                         mMode = MODE_DOMAIN;
                         return;

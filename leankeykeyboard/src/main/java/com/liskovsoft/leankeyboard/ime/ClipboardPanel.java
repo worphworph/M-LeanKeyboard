@@ -17,7 +17,7 @@ import java.util.List;
 final class ClipboardPanel extends LinearLayout {
     private final ClipboardGridNavigation navigation;
     private final KeyboardThemePalette palette;
-    private final int focusedFill;
+    private final int focusedFill, focusedFooterFill;
     private final int panelHeight;
     private final ClipboardHistory history;
     private final LeanbackImeService service;
@@ -43,6 +43,7 @@ final class ClipboardPanel extends LinearLayout {
         // Theme is resolved once per opening, from the same palette as the active keyboard.
         palette = ThemeManager.currentPalette(service);
         focusedFill = palette.focusedBackground();
+        focusedFooterFill = palette.focusedFooterBackground();
         setBackgroundColor(palette.keyboardBackground);
         setClickable(true);
         render();
@@ -61,12 +62,18 @@ final class ClipboardPanel extends LinearLayout {
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);
         view.setPadding(dp(10), 0, dp(10), 0);
-        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
-        background.setColor(focused ? focusedFill : palette.cardBackground());
-        background.setCornerRadius(dp(5));
-        background.setStroke(dp(1), focused ? palette.focusedStroke() : palette.cardStroke());
-        view.setBackground(background);
+        applySurface(view, focused, false);
         return view;
+    }
+
+    private void applySurface(TextView view, boolean focused, boolean footer) {
+        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
+        background.setColor(footer ? (focused ? focusedFooterFill : palette.footerBackground())
+                : (focused ? focusedFill : palette.cardBackground()));
+        background.setCornerRadius(dp(5));
+        background.setStroke(dp(1), focused ? palette.focusedStroke()
+                : (footer ? palette.footerStroke() : palette.cardStroke()));
+        view.setBackground(background);
     }
 
     private void row(CharSequence value, boolean focused) {
@@ -143,7 +150,21 @@ final class ClipboardPanel extends LinearLayout {
                 : "OK  •  " + getResources().getString(R.string.clipboard_paste) + "       ↓  •  ⋯";
         if (actionsFocused && end < entries.size()) footerLabel += "    ↓ " + (end + 1) + "–" +
                 Math.min(entries.size(), end + navigation.pageSize());
-        TextView footer = text(getResources().getString(R.string.clipboard_title) + range + "     ·     " + footerLabel, 15, actionsFocused);
+        String footerPrefix = getResources().getString(R.string.clipboard_title) + range + "     ·     ";
+        android.text.SpannableString footerText = new android.text.SpannableString(footerPrefix + footerLabel);
+        int action = actionsFocused ? navigation.action() : 0;
+        // Paste/Copy use the keyboard's Enter accent; Edit uses its input-preview accent.
+        // Keep destructive/management actions neutral and all other footer text unchanged.
+        if (action == 0 || action == 5 || action == 6) {
+            String actionLabel = getResources().getString(labels[action]);
+            int labelStart = footerLabel.indexOf(actionLabel);
+            if (labelStart >= 0) footerText.setSpan(
+                    new android.text.style.ForegroundColorSpan(palette.footerActionText(action == 6, actionsFocused)),
+                    footerPrefix.length() + labelStart, footerPrefix.length() + labelStart + actionLabel.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        TextView footer = text(footerText, 15, actionsFocused);
+        applySurface(footer, actionsFocused, true);
         footer.setGravity(Gravity.CENTER);
         footer.setIncludeFontPadding(false);
         addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, dp(24)));

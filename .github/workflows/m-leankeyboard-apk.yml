@@ -1,4 +1,4 @@
-name: M-LeanKeyboard APK (m14 import repair)
+name: M-LeanKeyboard APK (m15 verified release)
 on:
   workflow_dispatch:
   push:
@@ -39,6 +39,9 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
       - name: Run unit tests and compile optimized release APK
+        env:
+          M_LEAN_DRIVE_TV_CLIENT_ID: ${{ secrets.M_LEAN_DRIVE_TV_CLIENT_ID }}
+          M_LEAN_DRIVE_TV_CLIENT_SECRET: ${{ secrets.M_LEAN_DRIVE_TV_CLIENT_SECRET }}
         run: bash ./gradlew --no-daemon --stacktrace :leankeykeyboard:testOriginReleaseUnitTest :leankeykeyboard:assembleOriginRelease
       - name: Sign APK with persistent key
         shell: bash
@@ -59,15 +62,15 @@ jobs:
           apk=$(find leankeykeyboard/build/outputs/apk/origin/release -name '*.apk' -print -quit)
           test -n "$apk"
           mkdir -p dist
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$keydir/signing.p12" --ks-type PKCS12 --ks-key-alias m-leankeyboard --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD --out dist/M-LeanKeyboard.apk "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$keydir/signing.p12" --ks-type PKCS12 --ks-key-alias m-leankeyboard --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD --out dist/M-Lean-m15.apk "$apk"
           unset KEY_PASSWORD
       - name: Verify package and pinned certificate
         shell: bash
         run: |
           set -euo pipefail
-          apk=dist/M-LeanKeyboard.apk
+          apk=dist/M-Lean-m15.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | tee /tmp/apk-badging.txt
-          grep -F "package: name='com.worphworph.mleankeyboard' versionCode='218' versionName='6.1.35-m14'" /tmp/apk-badging.txt
+          grep -F "package: name='com.worphworph.mleankeyboard' versionCode='219' versionName='6.1.35-m15'" /tmp/apk-badging.txt
           if grep -q "^application-debuggable" /tmp/apk-badging.txt; then exit 1; fi
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/apk-cert.txt
           grep -Fx 'Signer #1 certificate SHA-256 digest: 816d1521e95747184c0fe86373a636983e5649c82c3ca28e2827cddf3d7a68a5' /tmp/apk-cert.txt

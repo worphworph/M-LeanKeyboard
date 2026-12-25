@@ -45,7 +45,7 @@ final class RelayReceiver {
         this(identity,false,new Target(){
             final long generation=service.editorGeneration();
             public boolean available(){return generation==service.editorGeneration()&&service.isInputViewShown()&&service.canDictate();}
-            public Outcome apply(String text){return Outcome.of(service.insertDictationText(generation,text)?"inserted":"rejected");}
+            public Outcome apply(String text){return Outcome.of(service.insertRemoteText(generation,text)?"inserted":"rejected");}
         },listener);
     }
     RelayReceiver(RelayIdentity identity,boolean clipboard,Target target,Listener listener) {
