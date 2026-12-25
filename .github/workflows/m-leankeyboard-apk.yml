@@ -1,4 +1,4 @@
-name: M-LeanKeyboard APK (m15 verified release)
+name: M-LeanKeyboard APK (m15 Drive configured release)
 on:
   workflow_dispatch:
   push:
@@ -38,11 +38,12 @@ jobs:
           sdkmanager --version
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
-      - name: Run unit tests and compile optimized release APK
+      - name: Check Drive TV credential parser (neutral fixtures)
+        run: python3 .github/scripts/mlean_drive_release_test.py
+      - name: Run unit tests and compile optimized release APK with dedicated Drive client
         env:
-          M_LEAN_DRIVE_TV_CLIENT_ID: ${{ secrets.M_LEAN_DRIVE_TV_CLIENT_ID }}
-          M_LEAN_DRIVE_TV_CLIENT_SECRET: ${{ secrets.M_LEAN_DRIVE_TV_CLIENT_SECRET }}
-        run: bash ./gradlew --no-daemon --stacktrace :leankeykeyboard:testOriginReleaseUnitTest :leankeykeyboard:assembleOriginRelease
+          M_LEAN_DRIVE_TV_CLIENT_JSON: ${{ secrets.M_LEAN_DRIVE_TV_CLIENT_JSON }}
+        run: python3 .github/scripts/mlean_drive_release.py
       - name: Sign APK with persistent key
         shell: bash
         env:
