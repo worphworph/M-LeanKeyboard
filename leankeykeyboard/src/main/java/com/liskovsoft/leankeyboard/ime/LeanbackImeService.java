@@ -288,7 +288,10 @@ public class LeanbackImeService extends KeyMapperImeService {
     private LocalWordStore words() {
         if (mLocalWordStore == null) mLocalWordStore = LocalWordStore.get(this);
         EditorInfo info=getCurrentInputEditorInfo();
-        if (info!=null) mLocalWordStore.dictionary.setMode(LocalWordLearning.modeFor(info.inputType));
+        if(info!=null){
+            mLocalWordStore.dictionary.setMode(LocalWordLearning.modeFor(info.inputType));
+            mLocalWordStore.dictionary.setContext(DictionaryWordContext.classify(info.inputType,info.imeOptions));
+        }
         return mLocalWordStore;
     }
 

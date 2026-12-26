@@ -30,7 +30,7 @@ final class LearningDiagnostics {
         String kind=mode==LocalWordLearning.WORD?"WORD":mode==LocalWordLearning.EMAIL?"EMAIL":
                 mode==LocalWordLearning.HOST?"HOST":"NONE";
         String source=context==DictionaryWordContext.ORDINARY?"ORDINARY":context==DictionaryWordContext.SEARCH?"SEARCH":
-                context==DictionaryWordContext.MULTILINE?"MULTILINE":"NONE";
+                context==DictionaryWordContext.MULTILINE?"MULTILINE":context==DictionaryWordContext.EMAIL?"EMAIL":context==DictionaryWordContext.URL?"URL":"NONE";
         return "event="+event.name()+" path="+path.name()+" kind="+kind+" context="+source;
     }
 }

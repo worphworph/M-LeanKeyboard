@@ -9,8 +9,8 @@ public class DictionaryContextTest {
         assertEquals(2,DictionaryWordContext.classify(1,3|0x1000000));
         assertEquals(4,DictionaryWordContext.classify(1|0x20000,5));
         assertEquals(2,DictionaryWordContext.classify(1|0x20000,3));
-        assertEquals(0,DictionaryWordContext.classify(0x21,3)); // email
-        assertEquals(0,DictionaryWordContext.classify(0x11,3)); // URL
+        assertEquals(8,DictionaryWordContext.classify(0x21,3)); // email
+        assertEquals(16,DictionaryWordContext.classify(0x11,3)); // URL
         assertEquals(1,DictionaryWordContext.classify(1|0x40000,5)); // IME multi-line flag isn't actual multiline
         assertEquals(0,DictionaryWordContext.classify(2,3)); // numeric
     }
@@ -50,6 +50,6 @@ public class DictionaryContextTest {
         assertNull(DictionarySnapshotCodec.decode("MLD2\n0|Example|3|44|8".getBytes(StandardCharsets.UTF_8)));
         assertNull(DictionarySnapshotCodec.decode("MLD2\n1|x@example.test|1|1|1".getBytes(StandardCharsets.UTF_8)));
         assertNull(DictionarySnapshotCodec.decode("MLD2\n0|Example|1|1|2\n0|example|2|2|4".getBytes(StandardCharsets.UTF_8)));
-        assertNull(DictionarySnapshotCodec.decode("MLD3\n".getBytes(StandardCharsets.UTF_8)));
+        assertNull(DictionarySnapshotCodec.decode("MLD4\n".getBytes(StandardCharsets.UTF_8)));
     }
 }

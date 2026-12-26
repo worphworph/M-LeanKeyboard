@@ -19,7 +19,7 @@ final class RemoteLearningCandidate {
         return capture(mode,DictionaryWordContext.UNKNOWN,text,before,after,selection);
     }
     static RemoteLearningCandidate capture(int mode,int context,String text,CharSequence before,CharSequence after,boolean selection) {
-        if(!DictionaryWordContext.valid(mode,context))return null;
+        if(!DictionaryWordContext.validField(mode,context))return null;
         if(text==null || text.isEmpty() || text.length()>LocalWordLearning.MAX_CHARS ||
                 selection || !LocalWordLearning.boundary(before) || !LocalWordLearning.afterBoundary(after)) return null;
         if (mode!=LocalWordLearning.WORD && mode!=LocalWordLearning.EMAIL && mode!=LocalWordLearning.HOST) return null;
@@ -29,8 +29,9 @@ final class RemoteLearningCandidate {
             String[] tokens=text.trim().split(" +");
             if(tokens.length>8)return null;
             for(String token:tokens) {
-                if(!LocalWordLearning.word(token) || token.toLowerCase(Locale.ROOT).matches("password|passwd|passphrase|secret|token|credential|recovery|pin|otp|cvv|cvc|haslo|hasło")) return null;
-                words.add(token);
+                String normalized=LocalWordLearning.normalizedForField(token,mode);
+                if(normalized==null || token.toLowerCase(Locale.ROOT).matches("password|passwd|passphrase|secret|token|credential|recovery|pin|otp|cvv|cvc|haslo|hasło")) return null;
+                words.add(normalized);
             }
         } else {
             String normalized=LocalWordLearning.normalized(text,mode);

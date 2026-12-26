@@ -8,7 +8,15 @@ final class LocalWordLearning {
     static final int MAX_CHARS = 96;
     static final int WORD = 0, EMAIL = 1, HOST = 2;
     private int mode = WORD;
-    synchronized void setMode(int next) { if (next != mode) { reset(); mode=next; } }
+    private int fieldContext=DictionaryWordContext.ORDINARY;
+    synchronized void setMode(int next) {
+        if(next!=mode){reset();mode=next;fieldContext=DictionaryWordContext.defaultFor(next);}
+    }
+    synchronized void setContext(int next) {
+        if(!DictionaryWordContext.validField(mode,next))return;
+        int effective=next==DictionaryWordContext.UNKNOWN?DictionaryWordContext.defaultFor(mode):next;
+        if(effective!=fieldContext){reset();fieldContext=effective;}
+    }
     static int modeFor(int type) {
         int variation=type & 0xff0;
         return variation==0x20 || variation==0xd0 ? EMAIL : variation==0x10 ? HOST : WORD;
@@ -43,7 +51,8 @@ final class LocalWordLearning {
             if (item == null) continue;
             String s = item.toString().toLowerCase(Locale.ROOT);
             if (s.matches(".*(secret|token|credential|api.key|recovery|private|incognito|bank|payment|card|credit|kod).*")) return false;
-            if (modeFor(type)==WORD && s.matches(".*(login|username|user.name|account|email|e-mail|address|url|identifi|adres).*")) return false;
+            // Contact identifiers can be explicitly learned in ordinary editors; secrets remain excluded.
+            if (s.matches(".*(account.number|identification.number|national.insurance|social.security|postal.address|street.address).*")) return false;
         }
         return true;
     }
@@ -79,10 +88,10 @@ final class LocalWordLearning {
         }
         int cp = key.codePointAt(0);
         if (Character.isWhitespace(cp)) {
-            String result = !blocked ? normalized(pending,mode) : null;
+            String result = !blocked ? normalizedForField(pending,mode) : null;
             reset(); return result;
         }
-        if (blocked || !allowedChar(cp,mode) || pending.length()+key.length()>(mode==WORD?32:MAX_CHARS)) {
+        if (blocked || !allowedChar(cp,mode) || pending.length()+key.length()>MAX_CHARS) {
             invalidate(); return null;
         }
         pending += key; return null;
@@ -96,13 +105,25 @@ final class LocalWordLearning {
         return true;
     }
     synchronized String explicitCommit(CharSequence before, CharSequence after, boolean selection) {
-        String result = !blocked && matches(before,after,selection) ? normalized(pending,mode) : null;
+        String result = !blocked && matches(before,after,selection) ? normalizedForField(pending,mode) : null;
         reset(); return result;
     }
     static boolean allowedChar(int cp,int mode) {
-        if (mode==WORD) return Character.isLetter(cp);
+        if (mode==WORD && Character.isLetter(cp)) return true;
         if (cp>127) return false;
+        if(mode==WORD)return Character.isLetterOrDigit(cp)||"@._+-:/".indexOf(cp)>=0;
         return Character.isLetterOrDigit(cp) || (mode==EMAIL ? "@._+-" : ".-:/").indexOf(cp)>=0;
+    }
+    /** Content shape and editor category are separate: ordinary editors may contain an address or host. */
+    static int semanticKind(String s) {
+        if(normalized(s,WORD)!=null)return WORD;
+        if(normalized(s,EMAIL)!=null)return EMAIL;
+        if(normalized(s,HOST)!=null)return HOST;
+        return -1;
+    }
+    static String normalizedForField(String s,int field) {
+        int kind=field==WORD?semanticKind(s):field;
+        return kind<0?null:normalized(s,kind);
     }
     static String normalized(String s,int mode) {
         if (s==null) return null;
@@ -137,15 +158,18 @@ final class LocalWordLearning {
         return record(category,w,now,DictionaryWordContext.UNKNOWN);
     }
     synchronized Entry record(int category,String w,long now,int contexts) {
-        if(category<WORD || category>HOST || !DictionaryWordContext.valid(category,contexts))return null;
-        w=normalized(w,category);
-        if (w==null) return null;
-        String k = category+":"+w.toLowerCase(Locale.ROOT);
-        Entry prev = entries.get(k);
-        int previous=prev==null?0:prev.contexts;
-        // Legacy/unknown appears under ordinary; retain it there after a proven new context.
-        if(prev!=null&&category==WORD&&previous==0&&contexts!=0)previous=DictionaryWordContext.ORDINARY;
-        Entry e = new Entry(category,w, prev == null ? 1 : Math.min(1000000,prev.count+1),now,previous|contexts);
+        if(category<WORD || category>HOST || !DictionaryWordContext.validField(category,contexts))return null;
+        int kind=category==WORD?semanticKind(w):category;
+        if(kind<0)return null;
+        w=normalized(w,kind);
+        if(w==null)return null;
+        int membership=contexts==0?DictionaryWordContext.defaultFor(category):contexts;
+        String k=kind+":"+w.toLowerCase(Locale.ROOT);
+        Entry prev=entries.get(k);
+        int previous=prev==null?0:DictionaryWordContext.effective(prev.kind,prev.contexts);
+        int combined=previous|membership;
+        if(!DictionaryWordContext.valid(kind,combined))return null;
+        Entry e=new Entry(kind,w,prev==null?1:Math.min(1000000,prev.count+1),now,combined);
         entries.put(k,e); return e;
     }
     synchronized String evict() {
@@ -160,12 +184,13 @@ final class LocalWordLearning {
     synchronized List<String> suggestions(String prefix,int limit) {
         List<Entry> matches = new ArrayList<>();
         if (prefix == null || prefix.isEmpty() || limit <= 0) return Collections.emptyList();
-        String scheme=mode==HOST && prefix.matches("(?i)^https?://.*") ? prefix.substring(0,prefix.indexOf("://")+3) : "";
+        String scheme=(mode==HOST||mode==WORD) && prefix.matches("(?i)^https?://.*") ? prefix.substring(0,prefix.indexOf("://")+3) : "";
         String p=prefix.substring(scheme.length()).toLowerCase(Locale.ROOT);
         if(p.isEmpty()) return Collections.emptyList();
         for (Entry e:entries.values()) {
             String word=e.word.toLowerCase(Locale.ROOT);
-            if(e.kind==mode && word.startsWith(p) && !word.equals(p)) matches.add(e);
+            if(DictionaryWordContext.includes(e.kind,e.contexts,fieldContext) &&
+                    (scheme.isEmpty()||e.kind==HOST) && word.startsWith(p) && !word.equals(p))matches.add(e);
         }
         Collections.sort(matches,(a,b)-> { int c=compareRank(b,a); return c!=0?c:a.word.compareTo(b.word); });
         List<String> result=new ArrayList<>();

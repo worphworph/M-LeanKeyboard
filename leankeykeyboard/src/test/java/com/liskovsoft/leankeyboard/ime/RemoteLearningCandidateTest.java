@@ -24,7 +24,7 @@ public final class RemoteLearningCandidateTest {
         check(d.suggestions("mł",4).get(0).equals("Młyn"));
         RemoteLearningCandidate email=RemoteLearningCandidate.capture(LocalWordLearning.EMAIL,"demo@example.test","","",false);
         check(email!=null && email.words.get(0).equals("demo@example.test"));
-        check(RemoteLearningCandidate.capture(LocalWordLearning.WORD,"demo@example.test","","",false)==null);
+        check(RemoteLearningCandidate.capture(LocalWordLearning.WORD,"demo@example.test","","",false)!=null);
         check(RemoteLearningCandidate.capture(LocalWordLearning.EMAIL,"demo","","",false)==null);
         check(email.matches(LocalWordLearning.EMAIL,"demo@example.test","",false));
         check(d.suggestions("de",4).isEmpty()); // no email automatically stored
