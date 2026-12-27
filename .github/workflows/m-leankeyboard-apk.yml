@@ -29,6 +29,12 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+          # Cache dependencies and the wrapper only; the release build embeds OAuth configuration.
+          gradle-home-cache-includes: |
+            caches/modules-2
+            wrapper/dists
       - name: Set up Android SDK and command-line tools
         uses: android-actions/setup-android@v4
         with:
