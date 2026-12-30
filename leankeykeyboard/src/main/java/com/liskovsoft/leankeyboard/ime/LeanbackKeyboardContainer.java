@@ -1375,7 +1375,11 @@ public class LeanbackKeyboardContainer {
             CharSequence before = connection.getTextBeforeCursor(EditorPreviewPolicy.BEFORE_LIMIT, 0);
             CharSequence after = connection.getTextAfterCursor(EditorPreviewPolicy.AFTER_LIMIT, 0);
             String value = EditorPreviewPolicy.preview(before, after);
-            if (!TextUtils.equals(mInputPreview.getText(), value)) mInputPreview.setText(value);
+            int cursor=EditorPreviewPolicy.previewCursorIndex(before);
+            if (!PreviewCaretSpan.matches(mInputPreview.getText(), value, cursor)) {
+                mInputPreview.setText(PreviewCaretSpan.render(value, cursor,
+                        mInputPreview.getResources().getDisplayMetrics().density));
+            }
         } catch (RuntimeException ignored) {
             clearInputPreview();
         }

@@ -32,8 +32,8 @@ android {
         applicationId "com.worphworph.mleankeyboard"
         minSdkVersion project.properties.minSdkVersion
         targetSdkVersion project.properties.targetSdkVersion
-        versionCode 225
-        versionName "6.1.41-m21"
+        versionCode 226
+        versionName "6.1.42-m22"
         buildConfigField "String", "DRIVE_TV_CLIENT_ID", '"' + driveClientId + '"'
         buildConfigField "String", "DRIVE_TV_CLIENT_SECRET", '"' + driveClientSecret + '"'
 

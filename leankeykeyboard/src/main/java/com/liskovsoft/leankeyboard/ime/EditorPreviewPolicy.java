@@ -45,6 +45,11 @@ final class EditorPreviewPolicy {
         return a + "│" + b;
     }
 
+    /** Index of the display-only cursor, including bounded text and any real spaces. */
+    static int previewCursorIndex(CharSequence before) {
+        return bounded(before, BEFORE_LIMIT, true).length();
+    }
+
     private static String bounded(CharSequence value, int limit, boolean tail) {
         if (value == null) return "";
         int start = tail ? Math.max(0, value.length() - limit) : 0;
